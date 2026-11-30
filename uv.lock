@@ -1148,8 +1148,8 @@ wheels = [
 
 [[package]]
 name = "dls-dodal"
-version = "3.1.1.dev20+g17786fcad"
-source = { git = "https://github.com/DiamondLightSource/dodal.git?rev=xtal_bluesky_195_other_devices#17786fcadb5b9166226a54940a06da8c71c2cc5b" }
+version = "3.1.1.dev22+g6a48bc092"
+source = { git = "https://github.com/DiamondLightSource/dodal.git?rev=xtal_bluesky_195_other_devices#6a48bc092b07619dfda37ab2bce17410300e1455" }
 dependencies = [
     { name = "aiofiles" },
     { name = "aiohttp" },
