@@ -1,6 +1,6 @@
 import time
 from enum import StrEnum
-from typing import Callable
+from typing import Any, Callable
 
 import bluesky.plan_stubs as bps
 import bluesky.preprocessors as bpp
@@ -81,7 +81,7 @@ def scan_delta_with_mythen(
 
     yield from bps.mv(mythen.driver.bitdepth, 32)
     yield from bps.mv(panda.pulse_width, 0.01)
-    yield from bps.mv(panda._trigger, False)
+    yield from bps.mv(panda.trigger_, False)
 
     @bpp.stage_decorator([mythen])
     @bpp.baseline_decorator(baseline_devices)
@@ -124,7 +124,7 @@ def scan_delta_with_mythen(
             yield from bps.save()
 
             LOGGER.info("Triggering panda")
-            yield from bps.mv(panda._trigger, True)
+            yield from bps.mv(panda.trigger_, True)
 
             LOGGER.info(f"Waiting for frame {idx}")
             for _ in range(int(exposure_time_per_point) + 10):
@@ -137,7 +137,7 @@ def scan_delta_with_mythen(
             else:
                 raise Exception(f"Frame {idx} has not been written in sufficient time")
 
-            yield from bps.mv(panda._trigger, False)
+            yield from bps.mv(panda.trigger_, False)
 
         LOGGER.info("Completing Capture")
         yield from bps.complete_all(*detectors, wait=True)
@@ -161,7 +161,7 @@ def _generic_fast_trigger_mythen(
     diff_base: DiffractometerBase = diff_base,
     synchrotron: Synchrotron = synchrotron,
     tenma_psu: TenmaPSU = tenma_psu,
-    scaler2: ScalerCard = scaler2,
+    scaler2: ScalerCard[Any] = scaler2,
     panda: SimplePanda = panda,
     fast_shutter: FastShutter[OpenCloseUpper] = fast_shutter,
     dcm: DCM = dcm,
@@ -198,7 +198,7 @@ def _generic_fast_trigger_mythen(
 
     yield from bps.mv(scaler2, exposure_time)
     yield from bps.mv(mythen.driver.bitdepth, 32)
-    yield from bps.mv(panda._trigger, False)
+    yield from bps.mv(panda.trigger_, False)
 
     @bpp.stage_decorator([mythen, fast_shutter])
     @bpp.baseline_decorator(baseline_devices)
@@ -220,7 +220,7 @@ def _generic_fast_trigger_mythen(
         yield from bps.save()
 
         LOGGER.info("Triggering panda")
-        yield from bps.mv(panda._trigger, True)
+        yield from bps.mv(panda.trigger_, True)
 
         yield from bps.create(name="panda")
         yield from bps.read(panda)
@@ -234,7 +234,7 @@ def _generic_fast_trigger_mythen(
         LOGGER.info("Collecting")
         yield from bps.collect(*detectors, return_payload=False, name="primary")
 
-        yield from bps.mv(panda._trigger, False)
+        yield from bps.mv(panda.trigger_, False)
 
     yield from inner_run()
 
@@ -250,7 +250,7 @@ def psu_ramp_with_fast_trigger(
     diff_base: DiffractometerBase = diff_base,
     synchrotron: Synchrotron = synchrotron,
     tenma_psu: TenmaPSU = tenma_psu,
-    scaler2: ScalerCard = scaler2,
+    scaler2: ScalerCard[Any] = scaler2,
     panda: SimplePanda = panda,
     fast_shutter: FastShutter[OpenCloseUpper] = fast_shutter,
     dcm: DCM = dcm,
@@ -304,7 +304,7 @@ def fast_trigger_mythen(
     diff_base: DiffractometerBase = diff_base,
     synchrotron: Synchrotron = synchrotron,
     tenma_psu: TenmaPSU = tenma_psu,
-    scaler2: ScalerCard = scaler2,
+    scaler2: ScalerCard[Any] = scaler2,
     panda: SimplePanda = panda,
     fast_shutter: FastShutter[OpenCloseUpper] = fast_shutter,
     dcm: DCM = dcm,

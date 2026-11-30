@@ -25,7 +25,7 @@ from crystallography_bluesky.i11.plans.fast_trigger import (
 from .conftest import FastTriggerDevices
 
 
-def _step_scan(devices: FastTriggerDevices):
+def _step_scan(devices: FastTriggerDevices) -> MsgGenerator[None]:
     return scan_delta_with_mythen(
         0.1,
         [1.0, 2.0],
@@ -111,7 +111,7 @@ def test_step_scan_moves_and_triggers_each_position(
             msgs,
             lambda msg: (
                 msg.command == "set"
-                and msg.obj is devices.panda._trigger
+                and msg.obj is devices.panda.trigger_
                 and msg.args == (True,)
             ),
         )
@@ -126,7 +126,7 @@ def test_step_scan_moves_and_triggers_each_position(
             msgs,
             lambda msg: (
                 msg.command == "set"
-                and msg.obj is devices.panda._trigger
+                and msg.obj is devices.panda.trigger_
                 and msg.args == (False,)
             ),
         )
@@ -210,7 +210,7 @@ def test_generic_fast_trigger_configures_and_collects(
         msgs,
         lambda msg: (
             msg.command == "set"
-            and msg.obj is devices.panda._trigger
+            and msg.obj is devices.panda.trigger_
             and msg.args == (True,)
         ),
     )
@@ -242,7 +242,7 @@ def test_generic_fast_trigger_runs_callback_before_completion(
         msgs,
         lambda msg: (
             msg.command == "set"
-            and msg.obj is devices.panda._trigger
+            and msg.obj is devices.panda.trigger_
             and msg.args == (True,)
         ),
     )
@@ -334,7 +334,7 @@ def test_step_scan_with_run_engine(
     devices = fast_trigger_devices
     delta_positions = [1.0, 2.0]
 
-    async def inc_frames_written(value: bool, *_, **__):
+    async def inc_frames_written(value: bool, *_):
         if value:
             current_frames = await devices.mythen.driver.frames_written.get_value()
             new_frames = current_frames + 1
@@ -345,7 +345,7 @@ def test_step_scan_with_run_engine(
                 )
 
     callback_on_mock_put(
-        devices.panda._trigger,
+        devices.panda.trigger_,
         inc_frames_written,
     )
     set_mock_value(devices.mythen.driver.detector_status, Mythen3DetectorState.RUNNING)
@@ -362,7 +362,7 @@ def test_step_scan_with_run_engine(
             panda=devices.panda,
         )
     )
-    get_mock_put(devices.panda._trigger).assert_has_calls(
+    get_mock_put(devices.panda.trigger_).assert_has_calls(
         [call(False), call(True), call(False), call(True), call(False)]
     )
     get_mock_put(devices.fast_shutter.shutter_state).assert_has_calls(
@@ -371,7 +371,7 @@ def test_step_scan_with_run_engine(
 
 
 def _do_fast_collection_on_trigger(devices: FastTriggerDevices, number_of_frames: int):
-    async def do_full_collection(value: bool, *_, **__):
+    async def do_full_collection(value: bool, *_):
         if value:
             set_mock_value(devices.mythen.driver.frames_written, number_of_frames)
             set_mock_value(
@@ -379,7 +379,7 @@ def _do_fast_collection_on_trigger(devices: FastTriggerDevices, number_of_frames
             )
 
     callback_on_mock_put(
-        devices.panda._trigger,
+        devices.panda.trigger_,
         do_full_collection,
     )
 
@@ -400,7 +400,7 @@ def test_fast_trigger_with_run_engine(
         )
     )
     get_mock_put(devices.mythen.driver.frames).assert_called_with(number_of_frames)
-    get_mock_put(devices.panda._trigger).assert_has_calls(
+    get_mock_put(devices.panda.trigger_).assert_has_calls(
         [call(False), call(True), call(False)]
     )
 
@@ -420,6 +420,6 @@ def test_psu_ramp_with_run_engine(
     )
     get_mock_put(devices.tenma_psu.current_sp).assert_has_calls([call(1.0), call(5.0)])
     get_mock_put(devices.mythen.driver.frames).assert_called_with(number_of_frames)
-    get_mock_put(devices.panda._trigger).assert_has_calls(
+    get_mock_put(devices.panda.trigger_).assert_has_calls(
         [call(False), call(True), call(False)]
     )

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import pytest
 from bluesky import RunEngine
@@ -32,7 +32,7 @@ class FastTriggerArguments(TypedDict):
     diff_base: DiffractometerBase
     synchrotron: Synchrotron
     tenma_psu: TenmaPSU
-    scaler2: ScalerCard[DeviceMap]
+    scaler2: ScalerCard[DeviceMap[Any]]
     panda: SimplePanda
     fast_shutter: FastShutter[OpenCloseUpper]
     dcm: DCM
@@ -45,7 +45,7 @@ class FastTriggerDevices:
     diff_base: DiffractometerBase
     synchrotron: Synchrotron
     tenma_psu: TenmaPSU
-    scaler2: ScalerCard[DeviceMap]
+    scaler2: ScalerCard[DeviceMap[Any]]
     panda: SimplePanda
     fast_shutter: FastShutter[OpenCloseUpper]
     dcm: DCM

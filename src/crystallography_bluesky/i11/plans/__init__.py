@@ -3,7 +3,6 @@ from .fast_trigger import (
     psu_ramp_with_fast_trigger,
     scan_delta_with_mythen,
 )
-from .mythen_scans import mythen_scan
 
 __all__ = [
     "fast_trigger_mythen",

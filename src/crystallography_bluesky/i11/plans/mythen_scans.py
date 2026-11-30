@@ -1,5 +1,3 @@
-import os
-
 import bluesky.plan_stubs as bps
 import bluesky.plans as bsp
 import numpy as np
