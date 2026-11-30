@@ -5,11 +5,11 @@ from crystallography_bluesky.i15_1.plans.eiger_utils import eiger_hv_reset
 
 def test_eiger_hv_reset_runs_reset_and_waits(eiger):
     time_for_reset_seconds = 10
-    minutes_to_wait_after_reset = 2
+    seconds_to_wait_after_reset = 120
     msgs = RunEngineSimulator().simulate_plan(
         eiger_hv_reset(
             time_for_reset_seconds,
-            minutes_to_wait_after_reset,
+            seconds_to_wait_after_reset,
             eiger,
         )
     )
@@ -31,6 +31,6 @@ def test_eiger_hv_reset_runs_reset_and_waits(eiger):
     assert_message_and_return_remaining(
         msgs,
         predicate=lambda msg: (
-            msg.command == "sleep" and msg.args[0] == 60 * minutes_to_wait_after_reset
+            msg.command == "sleep" and msg.args[0] == seconds_to_wait_after_reset
         ),
     )

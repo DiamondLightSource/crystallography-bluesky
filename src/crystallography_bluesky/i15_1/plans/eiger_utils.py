@@ -8,9 +8,9 @@ eiger = inject("fastcs_eiger")
 
 def eiger_hv_reset(
     time_for_reset_seconds: int = 600,
-    minutes_to_wait_after_reset: int = 30,
+    seconds_to_wait_after_reset: int = 1800,
     eiger: EigerDetector = eiger,
 ) -> MsgGenerator[None]:
     yield from bps.mv(eiger.detector.hv_reset_duration, time_for_reset_seconds)
     yield from bps.trigger(eiger.detector.hv_reset, wait=True)
-    yield from bps.sleep(60 * minutes_to_wait_after_reset)
+    yield from bps.sleep(seconds_to_wait_after_reset)
