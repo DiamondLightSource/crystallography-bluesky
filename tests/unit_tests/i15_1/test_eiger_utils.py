@@ -1,9 +1,10 @@
 from bluesky.simulators import RunEngineSimulator, assert_message_and_return_remaining
+from ophyd_async.fastcs.eiger import EigerDetector
 
 from crystallography_bluesky.i15_1.plans.eiger_utils import eiger_hv_reset
 
 
-def test_eiger_hv_reset_runs_reset_and_waits(eiger):
+def test_eiger_hv_reset_runs_reset_and_waits(eiger: EigerDetector):
     time_for_reset_seconds = 10
     seconds_to_wait_after_reset = 120
     msgs = RunEngineSimulator().simulate_plan(
