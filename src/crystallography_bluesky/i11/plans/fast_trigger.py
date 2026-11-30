@@ -1,6 +1,7 @@
 import time
+from collections.abc import Callable
 from enum import StrEnum
-from typing import Any, Callable
+from typing import Any
 
 import bluesky.plan_stubs as bps
 import bluesky.preprocessors as bpp
@@ -169,10 +170,12 @@ def _generic_fast_trigger_mythen(
     if do_whilst_collect is None:
         do_whilst_collect = bps.null
 
+    # We use this INTERNAL as a hack to get round no external_start mode
+    # See https://github.com/bluesky/ophyd-async/issues/1527
     mythen_trigger_info = TriggerInfo(
         collections_per_event=1,
         number_of_events=number_of_frames,
-        trigger=DetectorTrigger.INTERNAL,  # This is a hack to get round no external_start mode
+        trigger=DetectorTrigger.INTERNAL,
         livetime=exposure_time,
     )
 
