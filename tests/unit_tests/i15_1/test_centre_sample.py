@@ -65,7 +65,7 @@ def test_centre_sample_plan_makes_expected_calls(
         centre_sample(
             9,
             20,
-            12,
+            1,
             0.01,
             common_collection_devices,
             hexapod,
@@ -249,7 +249,7 @@ def test_centre_sample_moved_to_start_before_stage(
 ):
     run_engine = RunEngineSimulator()
     msgs = run_engine.simulate_plan(
-        centre_sample(10, 20, 10, 0.01, common_collection_devices, hexapod)
+        centre_sample(10, 20, 1, 0.01, common_collection_devices, hexapod)
     )
 
     msgs = assert_message_and_return_remaining(
@@ -282,7 +282,7 @@ def test_centre_sample_calls_analysis_and_retrieves_and_returns_result(
 
     mock_generic_collection.side_effect = my_plan
     result = blueapi_run_engine(
-        centre_sample(10, 20, 10, 0.01, generic_collection_devices, hexapod)
+        centre_sample(10, 20, 1, 0.01, generic_collection_devices, hexapod)
     )
 
     mock_analysis_client.submit.assert_called_once()
@@ -313,7 +313,7 @@ def test_centre_sample_moves_to_analysis_result(
 
     mock_generic_collection.side_effect = my_plan
     blueapi_run_engine(
-        centre_sample(10, 20, 10, 0.01, generic_collection_devices, hexapod)
+        centre_sample(10, 20, 1, 0.01, generic_collection_devices, hexapod)
     )
 
     get_mock_put(hexapod.z.user_setpoint).assert_awaited_with(17)
@@ -340,7 +340,7 @@ def test_if_result_out_of_bounds_of_scan_then_centre_sample_warns_and_moves_to_0
     mock_generic_collection.side_effect = my_plan
     with caplog.at_level(logging.ERROR):
         result = blueapi_run_engine(
-            centre_sample(10, 20, 10, 0.01, generic_collection_devices, hexapod)
+            centre_sample(10, 20, 1, 0.01, generic_collection_devices, hexapod)
         )
 
     get_mock_put(hexapod.z.user_setpoint).assert_awaited_with(0)
@@ -377,7 +377,7 @@ def test_if_analysis_fails_then_centre_sample_warns_and_moves_to_0(
     mock_generic_collection.side_effect = my_plan
     with caplog.at_level(logging.WARNING):
         result = blueapi_run_engine(
-            centre_sample(10, 20, 10, 0.01, generic_collection_devices, hexapod)
+            centre_sample(10, 20, 1, 0.01, generic_collection_devices, hexapod)
         )
 
     get_mock_put(hexapod.z.user_setpoint).assert_awaited_with(0)
@@ -414,7 +414,7 @@ def test_centre_sample_from_0_to_20_moves_to_centre_within_bounds(
 
     mock_generic_collection.side_effect = my_plan
     result = blueapi_run_engine(
-        centre_sample(start_z, end_z, 21, 0.01, generic_collection_devices, hexapod)
+        centre_sample(start_z, end_z, 1, 0.01, generic_collection_devices, hexapod)
     )
 
     get_mock_put(hexapod.z.user_setpoint).assert_awaited_with(centre)
@@ -449,7 +449,7 @@ def test_centre_sample_from_0_to_20_moves_to_0_if_centre_not_strictly_within_bou
     mock_generic_collection.side_effect = my_plan
     with caplog.at_level(logging.ERROR):
         result = blueapi_run_engine(
-            centre_sample(start_z, end_z, 21, 0.01, generic_collection_devices, hexapod)
+            centre_sample(start_z, end_z, 1, 0.01, generic_collection_devices, hexapod)
         )
 
     get_mock_put(hexapod.z.user_setpoint).assert_awaited_with(0)
@@ -461,6 +461,60 @@ def test_centre_sample_from_0_to_20_moves_to_0_if_centre_not_strictly_within_bou
     assert isinstance(result, RunEngineResult)
     assert isinstance(result.plan_result, CentreResult)
     assert result.plan_result.actual_move == 0
+
+
+def _run_centre_sample_recording_hexapod_positions(
+    mock_generic_collection: MagicMock,
+    hexapod: XYZStage,
+    run_engine: RunEngine,
+    tth: Motor,
+    start_z: float,
+    end_z: float,
+    step_size: float,
+) -> list[float]:
+    """Run centre_sample with the detector collection replaced by a plan that just
+    calls per_step once per frame, and return the hexapod z position each time the
+    hexapod was read.
+    """
+    generic_collection_devices = MagicMock()
+    generic_collection_devices.tth = tth
+
+    # Make the mock hexapod z readback follow its setpoint so relative moves
+    # accumulate into real absolute positions
+    def follow_setpoint(value: float) -> None:
+        set_mock_value(hexapod.z.user_readback, value)
+
+    callback_on_mock_put(hexapod.z.user_setpoint, follow_setpoint)
+
+    @bpp.run_decorator()
+    def run_per_step_for_each_frame(
+        frames: int,
+        _: float,
+        per_step: Callable[[], MsgGenerator[None]],
+        *__: Any,
+        **___: Any,
+    ) -> MsgGenerator[None]:
+        for _ in range(frames):
+            yield from per_step()
+
+    mock_generic_collection.side_effect = run_per_step_for_each_frame
+
+    hexapod_descriptors: set[str] = set()
+    positions_read: list[float] = []
+
+    def record_hexapod_positions(name: str, doc: dict[str, Any]):
+        if name == "descriptor" and doc["name"] == "hexapod":
+            hexapod_descriptors.add(doc["uid"])
+        elif name == "event" and doc["descriptor"] in hexapod_descriptors:
+            positions_read.append(doc["data"]["hexapod-z"])
+
+    run_engine.subscribe(record_hexapod_positions)
+    run_engine(
+        centre_sample(
+            start_z, end_z, step_size, 0.01, generic_collection_devices, hexapod
+        )
+    )
+    return positions_read
 
 
 @pytest.mark.parametrize(
@@ -482,37 +536,8 @@ def test_centre_sample_from_0_to_20_reads_hexapod_at_expected_absolute_positions
     expected_positions: list[float],
     final_step_position: float,
 ):
-    generic_collection_devices = MagicMock()
-    generic_collection_devices.tth = tth
-
-    # Make the mock hexapod z readback follow its setpoint so relative moves
-    # accumulate into real absolute positions
-    callback_on_mock_put(
-        hexapod.z.user_setpoint,
-        lambda value: set_mock_value(hexapod.z.user_readback, value),
-    )
-
-    @bpp.run_decorator()
-    def run_per_step_for_each_frame(
-        frames: int, _: float, per_step: Callable[[], MsgGenerator], *__, **___: Any
-    ) -> MsgGenerator[None]:
-        for _ in range(frames):
-            yield from per_step()
-
-    mock_generic_collection.side_effect = run_per_step_for_each_frame
-
-    hexapod_descriptors: set[str] = set()
-    positions_read: list[float] = []
-
-    def record_hexapod_positions(name: str, doc: dict[str, Any]):
-        if name == "descriptor" and doc["name"] == "hexapod":
-            hexapod_descriptors.add(doc["uid"])
-        elif name == "event" and doc["descriptor"] in hexapod_descriptors:
-            positions_read.append(doc["data"]["hexapod-z"])
-
-    blueapi_run_engine.subscribe(record_hexapod_positions)
-    blueapi_run_engine(
-        centre_sample(start_z, end_z, 21, 0.01, generic_collection_devices, hexapod)
+    positions_read = _run_centre_sample_recording_hexapod_positions(
+        mock_generic_collection, hexapod, blueapi_run_engine, tth, start_z, end_z, 1
     )
 
     assert positions_read == pytest.approx(expected_positions)
@@ -525,3 +550,121 @@ def test_centre_sample_from_0_to_20_reads_hexapod_at_expected_absolute_positions
     assert setpoints == pytest.approx(
         [start_z, *expected_positions[1:], final_step_position, 17]
     )
+
+
+@pytest.mark.parametrize(
+    "start_z, end_z, step_size, expected_positions",
+    [
+        (0, 20, 5, [0.0, 5.0, 10.0, 15.0, 20.0]),
+        (20, 0, 5, [20.0, 15.0, 10.0, 5.0, 0.0]),
+        (0, 1, 0.1, [round(0.1 * i, 10) for i in range(11)]),
+        (-2, 2, 2, [-2.0, 0.0, 2.0]),
+        # Not a whole number of steps so stops at the last point before the end
+        (0, 20, 3, [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0]),
+        (20, 0, 3, [20.0, 17.0, 14.0, 11.0, 8.0, 5.0, 2.0]),
+    ],
+)
+@patch("crystallography_bluesky.i15_1.plans.centre_sample.generic_per_step_collection")
+def test_centre_sample_reads_hexapod_every_step_size_from_start(
+    mock_generic_collection: MagicMock,
+    mock_analysis_client: MagicMock,
+    hexapod: XYZStage,
+    blueapi_run_engine: RunEngine,
+    tth: Motor,
+    start_z: float,
+    end_z: float,
+    step_size: float,
+    expected_positions: list[float],
+):
+    positions_read = _run_centre_sample_recording_hexapod_positions(
+        mock_generic_collection,
+        hexapod,
+        blueapi_run_engine,
+        tth,
+        start_z,
+        end_z,
+        step_size,
+    )
+
+    assert mock_generic_collection.call_args.args[0] == len(expected_positions)
+    assert positions_read == pytest.approx(expected_positions)
+
+
+@patch("crystallography_bluesky.i15_1.plans.centre_sample.generic_per_step_collection")
+def test_centre_sample_warns_if_range_not_whole_number_of_steps(
+    mock_generic_collection: MagicMock,
+    mock_analysis_client: MagicMock,
+    hexapod: XYZStage,
+    blueapi_run_engine: RunEngine,
+    tth: Motor,
+    caplog: LogCaptureFixture,
+):
+    generic_collection_devices = MagicMock()
+    generic_collection_devices.tth = tth
+
+    @bpp.run_decorator()
+    def my_plan(*_, **__: Any) -> MsgGenerator[None]:
+        yield from bps.null()
+
+    mock_generic_collection.side_effect = my_plan
+    with caplog.at_level(logging.WARNING):
+        blueapi_run_engine(
+            centre_sample(0, 20, 3, 0.01, generic_collection_devices, hexapod)
+        )
+
+    assert (
+        "Scan range 0 to 20 is not a whole number of 3 steps, last point will be 18"
+        in caplog.text
+    )
+
+
+@pytest.mark.parametrize("step_size", [0.1, 0.5, 1, 2.5, 10, 20])
+@patch("crystallography_bluesky.i15_1.plans.centre_sample.generic_per_step_collection")
+def test_centre_sample_does_not_warn_if_range_is_whole_number_of_steps(
+    mock_generic_collection: MagicMock,
+    mock_analysis_client: MagicMock,
+    hexapod: XYZStage,
+    blueapi_run_engine: RunEngine,
+    tth: Motor,
+    caplog: LogCaptureFixture,
+    step_size: float,
+):
+    generic_collection_devices = MagicMock()
+    generic_collection_devices.tth = tth
+
+    @bpp.run_decorator()
+    def my_plan(*_, **__: Any) -> MsgGenerator[None]:
+        yield from bps.null()
+
+    mock_generic_collection.side_effect = my_plan
+    with caplog.at_level(logging.WARNING):
+        blueapi_run_engine(
+            centre_sample(0, 20, step_size, 0.01, generic_collection_devices, hexapod)
+        )
+
+    assert "not a whole number" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "start_z, end_z, step_size, error",
+    [
+        (0, 20, 0, "step_size must be positive, got 0"),
+        (0, 20, -1, "step_size must be positive, got -1"),
+        (10, 10, 1, "start_z and end_z must differ, both were 10"),
+        (0, 20, 21, "step_size 21 is larger than the scan range 20"),
+    ],
+)
+def test_centre_sample_rejects_invalid_step_size_before_moving_anything(
+    common_collection_devices: GenericCollectionDevices,
+    hexapod: XYZStage,
+    start_z: float,
+    end_z: float,
+    step_size: float,
+    error: str,
+):
+    plan = centre_sample(
+        start_z, end_z, step_size, 0.01, common_collection_devices, hexapod
+    )
+
+    with pytest.raises(ValueError, match=error):
+        next(plan)

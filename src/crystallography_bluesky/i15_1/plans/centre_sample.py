@@ -1,3 +1,4 @@
+import math
 import os
 from typing import Any
 
@@ -24,6 +25,9 @@ from crystallography_bluesky.i15_1.plans.generic_collection import (
 # Should get this from a config file https://github.com/DiamondLightSource/crystallography-bluesky/issues/134
 DEFAULT_CENTRING_TTH_ANGLE = 10.0
 
+# Allowance for floating point error when checking whole steps fit in the scan range
+STEP_TOLERANCE = 1e-9
+
 devices = inject("")
 hexapod = inject("hexapod")
 tth = inject("tth")
@@ -37,7 +41,7 @@ class CentreResult(BaseModel):
 def centre_sample(
     start_z: float,
     end_z: float,
-    steps: int,
+    step_size: float,
     exposure_time: float,
     generic_collection_devices: GenericCollectionDevices = devices,
     hexapod: XYZStage = hexapod,
@@ -51,7 +55,10 @@ def centre_sample(
     Args:
         start_z (float): The start of the scan.
         end_z (float): The end of the scan.
-        steps (int): The number of steps to scan across.
+        step_size (float): The distance between scan points. Must be positive, the
+                direction of the scan is set by start_z and end_z. If the range is
+                not a whole number of steps the scan stops at the last point before
+                end_z.
         exposure_time (float): Exposure time of each frame.
         devices (GenericCollectionDevices, optional): The standard devices needed for
                 the collection.
@@ -59,6 +66,8 @@ def centre_sample(
         baseline_devices (list[StandardReadable] | None, optional): Any other devices to
                 record metadata from. Defaults to None.
     """
+
+    frames, signed_step = _calculate_scan_points(start_z, end_z, step_size)
 
     analysis_callback = TriggerAnalysisCallback(
         I15_1_ANALYSIS_URL,
@@ -75,21 +84,17 @@ def centre_sample(
         tth_angle,
     )
 
-    # Use steps - 1 as we want to take data at the start location and the end location
-    # e.g. fence post counting
-    step_size = (end_z - start_z) / (steps - 1)
-
     def per_step() -> MsgGenerator[None]:
         yield from bps.create(name="hexapod")
         yield from bps.read(hexapod)
         yield from bps.save()
         current_z = yield from bps.rd(hexapod.z)
-        LOGGER.info(f"Hexapod at {current_z}, moving {step_size}")
-        yield from bps.mvr(hexapod.z, step_size)
+        LOGGER.info(f"Hexapod at {current_z}, moving {signed_step}")
+        yield from bps.mvr(hexapod.z, signed_step)
 
     yield from bpp.subs_wrapper(
         generic_per_step_collection(
-            steps,
+            frames,
             exposure_time,
             per_step,
             generic_collection_devices,
@@ -128,3 +133,33 @@ def centre_sample(
     yield from bps.mv(hexapod.z, destination)
 
     return ret
+
+
+def _calculate_scan_points(
+    start_z: float, end_z: float, step_size: float
+) -> tuple[int, float]:
+    """Work out how many frames to take and the signed step between them.
+
+    Data is taken at start_z and every step_size after it, up to and including
+    end_z if it lies on a whole step (fence post counting).
+    """
+    if step_size <= 0:
+        raise ValueError(f"step_size must be positive, got {step_size}")
+    if start_z == end_z:
+        raise ValueError(f"start_z and end_z must differ, both were {start_z}")
+
+    scan_range = abs(end_z - start_z)
+    whole_steps = math.floor(scan_range / step_size + STEP_TOLERANCE)
+    if whole_steps == 0:
+        raise ValueError(
+            f"step_size {step_size} is larger than the scan range {scan_range}"
+        )
+
+    last_z = start_z + math.copysign(whole_steps * step_size, end_z - start_z)
+    if not math.isclose(last_z, end_z, abs_tol=STEP_TOLERANCE):
+        LOGGER.warning(
+            f"Scan range {start_z} to {end_z} is not a whole number of {step_size} "
+            + f"steps, last point will be {last_z}"
+        )
+
+    return whole_steps + 1, math.copysign(step_size, end_z - start_z)
