@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Bluesky plans for Diamond Light Source crystallography beamlines (i11, i11-1, i15, i15-1). Plans are served to the beamlines by **blueapi**; devices come from **dodal** (installed from its `main` branch on GitHub) and are built on **ophyd-async**. Almost all active code is in i15-1.
+
+## Commands
+
+The project uses `uv` (dependencies are locked in `uv.lock`) and `tox` with `tox-uv`.
+
+```bash
+uv sync                                   # create/update the dev environment
+pytest                                    # all tests (testpaths: docs src tests)
+pytest tests/unit_tests/i15_1/test_centre_sample.py              # one file
+pytest tests/unit_tests/i15_1/test_centre_sample.py::test_name   # one test
+pytest tests/unit_tests/i15_1 -k "centre and bounds"             # by keyword
+ruff check --fix . && ruff format .       # lint + format
+pyright src tests                         # type checking (strict mode)
+tox -p                                    # pre-commit, type-checking and tests, as CI does
+```
+
+A local `venv/` (gitignored) may point at a Python under `/dls_sw`, so it only works on DLS machines. Anywhere else, use `uv sync` / `uv run`.
+
+Pytest settings in `pyproject.toml` that matter:
+- **`filterwarnings = error`:** any new warning fails tests. Add a scoped ignore with a linked issue instead of suppressing it broadly.
+- **`timeout = 5`:** each test has a 5-second limit, so plans that sleep or poll must be mocked or patched in tests.
+- **`asyncio_mode = auto`:** async fixtures and tests need no decorator.
+
+CI runs on Python 3.11 to 3.14. Pyright is `strict` for `src`, with some checks relaxed for `tests`.
+
+## Architecture
+
+### Layout and plan exposure
+Each beamline is a package `src/crystallography_bluesky/<beamline>/` containing `plans/` (and for i15-1, `callbacks/`). Blueapi exposes **only the names in `plans/__init__.py` `__all__`**, so a new user-facing plan must be added there. Each beamline also has a `<beamline>_blueapi_config.yaml`, which the `crystallography-bluesky login` CLI command reads (selected by the `BEAMLINE` env var).
+
+### Device injection
+Plans take their devices as default arguments built with `dodal.common.inject("<device_name>")`. In production, blueapi resolves these by name from the dodal beamline module. `inject("")` is used where the parameter is a composite dataclass whose fields blueapi fills in, e.g. `GenericCollectionDevices`. In tests, always pass the devices explicitly.
+
+### i15-1 collection stack
+- **`plans/generic_collection.py`** is the core that other collection plans build on:
+  - **`GenericCollectionDevices`:** a pydantic dataclass holding the Eiger, the i0 tetramm, the zebra, the robot, tth, the attenuators, the hexapod and so on.
+  - **`setup_and_teardown_collection`:** stages and prepares the detectors, opens the run with metadata (scan type, geometry calibration fetched from the daq-config-server), reads baseline devices, then completes, collects and unstages.
+  - **`generic_per_step_collection`:** software-triggers the detectors through `zebra.inputs.soft_in_1` once per frame, then runs a caller-supplied `per_step()` plan after each frame.
+  - **Scan types:** `ScanType` (`DataCollectionScanType | CentringScanType | AuxiliaryScanType`) mirrors an enum in the daq-queuing-service.
+- **Plans built on it:** `static_collection`, `blower_collection`, `single_temperature_collection` and `centre_sample` each supply a `per_step` and their own setup.
+- **Analysis hand-off:** `callbacks/analysis_callback.py` `TriggerAnalysisCallback` subscribes to a run (via `bpp.subs_wrapper`). On a successful run stop it submits the NeXus path (`data_session_directory` / `scan_file` from the start document, which blueapi adds in production) to the heliotrapi analysis service. A plan can then block on `wait_on_and_retrieve_result()`. `centre_sample` uses this to move the hexapod to the analysed centre, and falls back to z=0 on timeout or if the result is outside the scan range.
+- **Other plans:** `robot.py` handles sample load/unload, including the safety moves before robot actions. `wait_for_beam.py` polls beam health.
+
+### Testing patterns (`tests/unit_tests/<beamline>/`)
+- **Devices:** fixtures in `tests/unit_tests/i15_1/conftest.py` create real ophyd-async devices with `init_devices(mock=True)`. `common_collection_devices` assembles a full `GenericCollectionDevices`. The config-server geometry calibration is patched by an autouse fixture.
+- **Checking message order:** use `RunEngineSimulator().simulate_plan(...)` with `assert_message_and_return_remaining`. Positions don't change in the simulator, so relative moves can only be checked as step sizes.
+- **Checking behaviour and results:** use the `blueapi_run_engine` fixture, a real `RunEngine(call_returns_result=True)` with the metadata blueapi would add. Check device writes with `get_mock_put(signal)`. Use `callback_on_mock_put` + `set_mock_value` to make a readback follow its setpoint when a plan uses `bps.mvr`/`bps.rd`.
+- **Isolating plans that use analysis:** patch `generic_per_step_collection` with a small `@bpp.run_decorator()` plan so the analysis callback still sees a start and stop. Patch `AnalysisClient` in `crystallography_bluesky.i15_1.callbacks.analysis_callback` rather than the callback itself.
