@@ -173,7 +173,8 @@ def test_centre_sample_plan_makes_expected_calls(
         predicate=lambda msg: msg.command == "kickoff" and msg.obj.name == "i0",
     )
 
-    for _ in range(12):
+    # Frames at z = 9, 10, ..., 20, moving to the next point after each one
+    for next_z in [*range(10, 21), None]:
         msgs = assert_message_and_return_remaining(
             msgs,
             predicate=lambda msg: (
@@ -186,16 +187,15 @@ def test_centre_sample_plan_makes_expected_calls(
             msgs,
             predicate=lambda msg: msg.command == "read" and msg.obj.name == "hexapod",
         )
-        # Needs https://github.com/DiamondLightSource/crystallography-bluesky/issues/78
-        # to test better as all moves are relative
-        msgs = assert_message_and_return_remaining(
-            msgs,
-            predicate=lambda msg: (
-                msg.command == "set"
-                and msg.obj.name == "hexapod-z"
-                and msg.args[0] == 1.0
-            ),
-        )
+        if next_z is not None:
+            msgs = assert_message_and_return_remaining(
+                msgs,
+                predicate=lambda msg, next_z=next_z: (
+                    msg.command == "set"
+                    and msg.obj.name == "hexapod-z"
+                    and msg.args[0] == next_z
+                ),
+            )
 
     msgs = assert_message_and_return_remaining(
         msgs,
@@ -518,10 +518,10 @@ def _run_centre_sample_recording_hexapod_positions(
 
 
 @pytest.mark.parametrize(
-    "start_z, end_z, expected_positions, final_step_position",
+    "start_z, end_z, expected_positions",
     [
-        (0, 20, [float(z) for z in range(0, 21)], 21),
-        (20, 0, [float(z) for z in range(20, -1, -1)], -1),
+        (0, 20, [float(z) for z in range(0, 21)]),
+        (20, 0, [float(z) for z in range(20, -1, -1)]),
     ],
 )
 @patch("crystallography_bluesky.i15_1.plans.centre_sample.generic_per_step_collection")
@@ -534,7 +534,6 @@ def test_centre_sample_from_0_to_20_reads_hexapod_at_expected_absolute_positions
     start_z: float,
     end_z: float,
     expected_positions: list[float],
-    final_step_position: float,
 ):
     positions_read = _run_centre_sample_recording_hexapod_positions(
         mock_generic_collection, hexapod, blueapi_run_engine, tth, start_z, end_z, 1
@@ -545,11 +544,9 @@ def test_centre_sample_from_0_to_20_reads_hexapod_at_expected_absolute_positions
     setpoints = [
         call.args[0] for call in get_mock_put(hexapod.z.user_setpoint).call_args_list
     ]
-    # Moved to the start, stepped through the scan (the step after the last frame
-    # goes one step past the end), then moved to the analysed centre of 17
-    assert setpoints == pytest.approx(
-        [start_z, *expected_positions[1:], final_step_position, 17]
-    )
+    # Moved to the start, to each scan point in turn, then to the analysed centre
+    # of 17, with no move past the last point
+    assert setpoints == pytest.approx([*expected_positions, 17])
 
 
 @pytest.mark.parametrize(

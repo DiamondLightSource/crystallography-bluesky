@@ -67,7 +67,9 @@ def centre_sample(
                 record metadata from. Defaults to None.
     """
 
-    frames, signed_step = _calculate_scan_points(start_z, end_z, step_size)
+    positions = _calculate_scan_positions(start_z, end_z, step_size)
+    LOGGER.info(f"Centring scan will take data at {positions}")
+    next_positions = iter(positions[1:])
 
     analysis_callback = TriggerAnalysisCallback(
         I15_1_ANALYSIS_URL,
@@ -88,13 +90,14 @@ def centre_sample(
         yield from bps.create(name="hexapod")
         yield from bps.read(hexapod)
         yield from bps.save()
-        current_z = yield from bps.rd(hexapod.z)
-        LOGGER.info(f"Hexapod at {current_z}, moving {signed_step}")
-        yield from bps.mvr(hexapod.z, signed_step)
+        next_z = next(next_positions, None)
+        # No move after the last frame, the hexapod goes to the centre next
+        if next_z is not None:
+            yield from bps.mv(hexapod.z, next_z)
 
     yield from bpp.subs_wrapper(
         generic_per_step_collection(
-            frames,
+            len(positions),
             exposure_time,
             per_step,
             generic_collection_devices,
@@ -135,10 +138,10 @@ def centre_sample(
     return ret
 
 
-def _calculate_scan_points(
+def _calculate_scan_positions(
     start_z: float, end_z: float, step_size: float
-) -> tuple[int, float]:
-    """Work out how many frames to take and the signed step between them.
+) -> list[float]:
+    """Work out the absolute hexapod z positions to take data at.
 
     Data is taken at start_z and every step_size after it, up to and including
     end_z if it lies on a whole step (fence post counting).
@@ -162,4 +165,9 @@ def _calculate_scan_points(
             + f"steps, last point will be {last_z}"
         )
 
-    return whole_steps + 1, math.copysign(step_size, end_z - start_z)
+    direction = math.copysign(1, end_z - start_z)
+    positions = [start_z + direction * i * step_size for i in range(whole_steps + 1)]
+    if math.isclose(positions[-1], end_z, abs_tol=STEP_TOLERANCE):
+        # Avoid floating point error in the last point
+        positions[-1] = end_z
+    return positions
