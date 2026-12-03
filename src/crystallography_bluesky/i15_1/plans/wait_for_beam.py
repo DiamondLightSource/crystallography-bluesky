@@ -9,11 +9,29 @@ from dodal.log import LOGGER
 beam_health = inject("beam_health")
 
 
-def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
-    t_start = time.time()
+def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:  #
+    t_start = time.monotonic()
+    alerted = False
     while True:
         healthy: bool = yield from bps.rd(beam_health)
         if healthy:
-            break
-        LOGGER.warning(f"Beam has not been healthy for {time.time() - t_start} seconds")
-        yield from bps.sleep(10)
+            if (time.monotonic() - t_start) < 60: #should this time be defined in config?
+                break
+            LOGGER.warning(f"Beam restored. Beam was not healthy for {time.monotonic() - t_start} seconds. Waiting 5 mins before continuing.")
+            time.sleep(300) #3. if wait > 60 seconds, wait for another 300 seconds before finishing 
+            alert_beamline_staff("Beam is healthy. Queue will now continue") #4. if wait >60 seconds. ping a message at end of plan
+            break;
+
+        if (time.monotonic() - t_start) >= 60: #2. if wait more than 60 seconds, send a notification
+            if alerted == False: 
+                alert_beamline_staff(f"Beam has not been healthy for {time.monotonic() - t_start} seconds") 
+                alerted = True # stops multiple alerts being sent 
+        
+        LOGGER.warning(f"Beam has not been healthy for {time.monotonic() - t_start} seconds")
+
+        yield from bps.sleep(10) 
+
+
+
+def alert_beamline_staff(message: str):
+    pass
