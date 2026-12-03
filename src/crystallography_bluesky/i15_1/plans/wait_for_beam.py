@@ -9,7 +9,7 @@ from dodal.log import LOGGER
 beam_health = inject("beam_health")
 
 
-def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:  #
+def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
     t_start = time.monotonic()
     alerted = False
     while True:
