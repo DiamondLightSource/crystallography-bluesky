@@ -15,31 +15,24 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
     while True:
         healthy: bool = yield from bps.rd(beam_health)
         if healthy:
-            if (
-                time.monotonic() - t_start
-            ) < 60:  # should this time be defined in config?
+            if not alerted:
                 break
             LOGGER.warning(
                 "Beam restored. Beam was not healthy for "
                 f"{time.monotonic() - t_start}s.",
                 "Waiting 5 mins before continuing.",
             )
-            time.sleep(
-                300
-            )  # 3. if wait > 60 seconds, wait for another 300 seconds before finishing
-            alert_beamline_staff(
-                "Beam is healthy. Queue will now continue"
-            )  # 4. if wait >60 seconds. ping a message at end of plan
-            break
+            yield from bps.sleep(300)  # issue 235  - remove hard coded times
+            still_healthy: bool = yield from bps.rd(beam_health)
+            if still_healthy:
+                alert_beamline_staff("Beam is healthy. Queue will now continue")
+                break
 
-        if (
-            time.monotonic() - t_start
-        ) >= 60:  # 2. if wait more than 60 seconds, send a notification
-            if not alerted:
-                alert_beamline_staff(
-                    f"Beam has not been healthy for {time.monotonic() - t_start} seconds"
-                )
-                alerted = True  # stops multiple alerts being sent
+        if (time.monotonic() - t_start) >= 60 and not alerted:  # issue 235
+            alert_beamline_staff(
+                f"Beam has not been healthy for {time.monotonic() - t_start}s"
+            )
+            alerted = True  # stop multiple alerts being sent
 
         LOGGER.warning(
             f"Beam has not been healthy for {time.monotonic() - t_start} seconds"
