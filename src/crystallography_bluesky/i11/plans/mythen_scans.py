@@ -15,7 +15,7 @@ from pydantic import NonNegativeFloat, NonNegativeInt, validate_call
 BL = get_beamline_name(os.environ.get("BEAMLINE"))
 
 DEFAULT_MYTHEN: Mythen3 = inject("mythen3")
-DEFAULT_AXIS: Motor = inject("diff_stage.delta")
+DEFAULT_AXIS: Motor = inject("delta")
 
 
 def create_steps(
