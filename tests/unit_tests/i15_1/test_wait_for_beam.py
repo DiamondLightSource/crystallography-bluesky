@@ -106,7 +106,50 @@ def test_wait_for_beam_alerts_once_if_beam_unhealthy_for_over_60s_and_when_plan_
     ):
         run_engine.simulate_plan(wait_for_beam(beam_health))
 
-    mock_notify.assert_called()
     assert mock_notify.call_count == 2
     assert mock_time.call_count == 4
     mock_sleep.assert_called_with(300)
+
+
+def test_wait_for_beam_if_after_wait_beam_not_healthy_wait_until_beam_healthy_to_return(
+    beam_health: BeamHealth,
+):
+
+    def _mock_rd(value: bool) -> MsgGenerator[bool]:
+        yield from ()
+        return value
+
+    def _mock_sleep(*_, **__: dict[str, Any]) -> MsgGenerator[None]:
+        yield from bps.null()
+
+    run_engine = RunEngineSimulator()
+    with (
+        patch(
+            "crystallography_bluesky.i15_1.plans.wait_for_beam.bps.rd",
+            side_effect=[
+                _mock_rd(False),
+                _mock_rd(True),
+                _mock_rd(False),
+                _mock_rd(True),
+                _mock_rd(True),
+            ],
+        ) as mock_rd,
+        patch(
+            "crystallography_bluesky.i15_1.plans.wait_for_beam.notify"
+        ) as mock_notify,
+        patch(
+            "crystallography_bluesky.i15_1.plans.wait_for_beam.bps.sleep",
+            side_effect=_mock_sleep,
+        ) as mock_sleep,
+        patch(
+            "crystallography_bluesky.i15_1.plans.wait_for_beam.time.monotonic",
+            side_effect=[0, 60, 70, 80, 90],
+        ) as mock_time,
+    ):
+        run_engine.simulate_plan(wait_for_beam(beam_health))
+
+    assert mock_notify.call_count == 2
+    assert mock_time.call_count == 4
+    mock_sleep.assert_called_with(300)
+    assert mock_sleep.call_count == 4
+    assert mock_rd.call_count == 5
