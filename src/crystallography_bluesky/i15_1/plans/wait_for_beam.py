@@ -37,6 +37,10 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
                     "INFO",
                 )
                 break
+            else:
+                LOGGER.warning(
+                    "Waited 300s, beam is no longer healthy.",
+                )
 
         if (
             time_diff >= 60 and not alerted
