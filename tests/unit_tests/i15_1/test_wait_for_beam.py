@@ -7,6 +7,7 @@ from bluesky.simulators import RunEngineSimulator
 from bluesky.utils import MsgGenerator
 from dodal.devices.beamlines.i15_1.beam_health import BeamHealth
 from ophyd_async.core import set_mock_value
+from pytest import LogCaptureFixture
 
 from crystallography_bluesky.i15_1.plans import wait_for_beam
 
@@ -112,7 +113,7 @@ def test_wait_for_beam_alerts_once_if_beam_unhealthy_for_over_60s_and_when_plan_
 
 
 def test_wait_for_beam_if_after_wait_beam_not_healthy_wait_until_beam_healthy_to_return(
-    beam_health: BeamHealth,
+    beam_health: BeamHealth, caplog: LogCaptureFixture
 ):
 
     def _mock_rd(value: bool) -> MsgGenerator[bool]:
@@ -153,3 +154,4 @@ def test_wait_for_beam_if_after_wait_beam_not_healthy_wait_until_beam_healthy_to
     mock_sleep.assert_called_with(300)
     assert mock_sleep.call_count == 4
     assert mock_rd.call_count == 5
+    assert "Waited 300s, beam is no longer healthy. Waiting again." in caplog.text
