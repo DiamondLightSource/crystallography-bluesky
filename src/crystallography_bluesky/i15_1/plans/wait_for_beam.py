@@ -16,13 +16,14 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
     alerted = False
     while True:
         healthy: bool = yield from bps.rd(beam_health)
+        current_time = time.monotonic()
+        time_diff = current_time - t_start
         if healthy:
             if not alerted:
                 break
             LOGGER.warning(
-                "Beam restored. Beam was not healthy for "
-                f"{time.monotonic() - t_start}s.",
-                "Waiting 5 mins before continuing.",
+                f"Beam restored. Beam was not healthy for {time_diff}s."
+                + "Waiting 5 mins before continuing.",
             )
             yield from bps.sleep(
                 300
@@ -33,17 +34,15 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
                 break
 
         if (
-            (time.monotonic() - t_start) >= 60 and not alerted
+            time_diff >= 60 and not alerted
         ):  # https://github.com/DiamondLightSource/crystallography-bluesky/issues/235
             notify(
-                f"Beam has not been healthy for {time.monotonic() - t_start} seconds",
+                f"Beam has not been healthy for {time_diff} seconds",
                 LOGGER,
                 "WARNING",
             )
             alerted = True
         else:
-            LOGGER.warning(
-                f"Beam has not been healthy for {time.monotonic() - t_start} seconds"
-            )
+            LOGGER.warning(f"Log: Beam has not been healthy for {time_diff} seconds")
 
         yield from bps.sleep(10)
