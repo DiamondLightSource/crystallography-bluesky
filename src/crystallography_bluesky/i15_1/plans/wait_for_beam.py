@@ -30,7 +30,12 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
             )  # https://github.com/DiamondLightSource/crystallography-bluesky/issues/235
             still_healthy: bool = yield from bps.rd(beam_health)
             if still_healthy:
-                notify("Beam is now healthy after {time_diff}s and a 300s sleep. Queue will now continue.", LOGGER, "INFO")
+                notify(
+                    f"Beam is now healthy after {time_diff}s and a 300s sleep."
+                    + "Queue will now continue.",
+                    LOGGER,
+                    "INFO",
+                )
                 break
 
         if (
