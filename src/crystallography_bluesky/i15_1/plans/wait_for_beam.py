@@ -43,6 +43,6 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
             )
             alerted = True
         else:
-            LOGGER.warning(f"Log: Beam has not been healthy for {time_diff} seconds")
+            LOGGER.warning(f"Beam has not been healthy for {time_diff} seconds")
 
         yield from bps.sleep(10)
