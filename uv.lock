@@ -1070,7 +1070,7 @@ requires-dist = [
     { name = "ispyb" },
     { name = "matplotlib" },
     { name = "numpy", specifier = ">=2.2.6" },
-    { name = "ophyd-async", extras = ["ca", "pva"], specifier = ">=0.21.2" },
+    { name = "ophyd-async", extras = ["ca", "pva"], git = "https://github.com/bluesky/ophyd-async.git?rev=jw%2Ffix_eiger_trigger_logic" },
     { name = "pandas" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyepics" },
