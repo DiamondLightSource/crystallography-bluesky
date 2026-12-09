@@ -1070,7 +1070,7 @@ requires-dist = [
     { name = "ispyb" },
     { name = "matplotlib" },
     { name = "numpy", specifier = ">=2.2.6" },
-    { name = "ophyd-async", extras = ["ca", "pva"], git = "https://github.com/bluesky/ophyd-async.git?rev=jw%2Ffix_eiger_trigger_logic" },
+    { name = "ophyd-async", extras = ["ca", "pva"], git = "https://github.com/bluesky/ophyd-async.git?rev=main" },
     { name = "pandas" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyepics" },
@@ -2723,8 +2723,8 @@ wheels = [
 
 [[package]]
 name = "ophyd-async"
-version = "0.21.6"
-source = { registry = "https://pypi.org/simple" }
+version = "0.22.1.dev3+g06103a189"
+source = { git = "https://github.com/bluesky/ophyd-async.git?rev=main#06103a18905a841027e6e7fb92363dc00ab3d7e1" }
 dependencies = [
     { name = "bluesky" },
     { name = "colorlog" },
@@ -2736,11 +2736,8 @@ dependencies = [
     { name = "pyyaml" },
     { name = "scanspec" },
     { name = "stamina" },
+    { name = "typing-extensions" },
     { name = "velocity-profile" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/bd/1cb9528435af89dea9f5cd961d95d4a4bf2e0d5ce2b2bd06047c492f4f88/ophyd_async-0.21.6.tar.gz", hash = "sha256:5458948d60791694c2ca7496fb892250d9b406400f44728353d40158c83bfdc5", size = 768376, upload-time = "2026-11-30T15:42:37.081Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/fc/2823e7df86daad411e8a01521dd221a71894a6a935ff84c2a8b4f759bff9/ophyd_async-0.21.6-py3-none-any.whl", hash = "sha256:153be19ed73e429e0fa121660ff55e524a331f640dc3029699b4dc35eab890f2", size = 272765, upload-time = "2026-11-30T15:42:35.791Z" },
 ]
 
 [package.optional-dependencies]
