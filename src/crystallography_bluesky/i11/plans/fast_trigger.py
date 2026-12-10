@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from typing import Any
 
@@ -131,12 +131,14 @@ def scan_delta_with_mythen(
             for _ in range(int(exposure_time_per_point) + 10):
                 frames_written = yield from bps.rd(mythen.driver.frames_written)
 
-                if frames_written > idx:
+                if frames_written == idx + 1:
                     LOGGER.info(f"Frame {idx} written")
                     break
                 yield from bps.sleep(1)
             else:
-                raise Exception(f"Frame {idx} has not been written in sufficient time")
+                raise TimeoutError(
+                    f"Frame {idx} has not been written in sufficient time"
+                )
 
             yield from bps.mv(panda.trigger_, False)
 
@@ -155,7 +157,7 @@ def scan_delta_with_mythen(
 def _generic_fast_trigger_mythen(
     number_of_frames: int,
     exposure_time: float,
-    time_between_frames: float = 0,
+    deadtime: float = 0,
     do_whilst_collect: Callable[[], MsgGenerator[None]] | None = None,
     mythen: FastCSMythen3 = fastcs_mythen3,
     diff_stage: DiffractometerStage = diff_stage,
@@ -194,8 +196,8 @@ def _generic_fast_trigger_mythen(
     ]
     LOGGER.info(f"Baseline devices: {baseline_devices}")
 
-    if time_between_frames != 0:
-        yield from bps.mv(mythen.driver.period, time_between_frames + exposure_time)
+    if deadtime != 0:
+        yield from bps.mv(mythen.driver.period, deadtime + exposure_time)
     else:
         yield from bps.mv(mythen.driver.period, 0)
 
@@ -246,7 +248,7 @@ def psu_ramp_with_fast_trigger(
     psu_currents: list[float],
     wait_between_psu_steps_s: float,
     exposure_time: float,
-    time_between_frames: float,
+    deadtime: float,
     mercury_itc: MercuryITC = mercury_itc,
     mythen: FastCSMythen3 = fastcs_mythen3,
     diff_stage: DiffractometerStage = diff_stage,
@@ -258,6 +260,31 @@ def psu_ramp_with_fast_trigger(
     fast_shutter: FastShutter[OpenCloseUpper] = fast_shutter,
     dcm: DCM = dcm,
 ) -> MsgGenerator[None]:
+    """
+    Ramp the Tenma PSU current through a series of setpoints while collecting a
+    time-resolved Mythen collection.
+
+    The PSU output is switched on and each current in ``psu_currents`` is applied in
+    turn, held for ``wait_between_psu_steps_s`` before moving to the next. The Mythen
+    takes frames continuously for the whole ramp, with the number of frames
+    calculated from the total ramp time and the frame period
+    (``exposure_time + deadtime``). The Mercury ITC temperature controller and PandA
+    are read repeatedly throughout. The PSU output is left on when the plan
+    finishes.
+
+    Parameters
+    ----------
+    psu_currents : list[float]
+        PSU current setpoints in amps, applied in the order given.
+    wait_between_psu_steps_s : float
+        Time in seconds to hold each current before moving to the next.
+    exposure_time : float
+        Exposure time for each Mythen frame in seconds.
+    deadtime : float
+        Time in seconds between the end of one Mythen frame and the start of the
+        next. If 0 the detector runs frames back to back.
+    """
+
     def _while_collect() -> MsgGenerator[None]:
         yield from bps.create(name="mercury")
         yield from bps.read(mercury_itc)
@@ -279,12 +306,12 @@ def psu_ramp_with_fast_trigger(
                 yield from bps.save()
 
     full_collection_time = len(psu_currents) * wait_between_psu_steps_s
-    number_of_frames = full_collection_time / (exposure_time + time_between_frames)
+    number_of_frames = full_collection_time / (exposure_time + deadtime)
 
     yield from _generic_fast_trigger_mythen(
         int(number_of_frames),
         exposure_time,
-        time_between_frames,
+        deadtime,
         _while_collect,
         mythen,
         diff_stage,
@@ -312,6 +339,21 @@ def fast_trigger_mythen(
     fast_shutter: FastShutter[OpenCloseUpper] = fast_shutter,
     dcm: DCM = dcm,
 ) -> MsgGenerator[None]:
+    """
+    Take a time-resolved Mythen collection of a fixed number of frames, triggered
+    by the PandA, with as little deadtime between frames as possible.
+
+    The Mercury ITC temperature controller is read
+    repeatedly until the Mythen reports it is idle, or timesout.
+
+    Parameters
+    ----------
+    number_of_frames : int
+        Number of Mythen frames to collect.
+    exposure_time : float
+        Exposure time for each Mythen frame in seconds.
+    """
+
     def _while_collect() -> MsgGenerator[None]:
         LOGGER.info("Reading mercury")
         timeout = time.monotonic() + number_of_frames * exposure_time + 5

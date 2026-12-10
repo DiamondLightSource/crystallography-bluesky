@@ -338,7 +338,7 @@ def test_step_scan_with_run_engine(
         if value:
             current_frames = await devices.mythen.driver.frames_written.get_value()
             new_frames = current_frames + 1
-            set_mock_value(devices.mythen.driver.frames_written, new_frames + 1)
+            set_mock_value(devices.mythen.driver.frames_written, new_frames)
             if new_frames >= len(delta_positions):
                 set_mock_value(
                     devices.mythen.driver.detector_status, Mythen3DetectorState.IDLE
