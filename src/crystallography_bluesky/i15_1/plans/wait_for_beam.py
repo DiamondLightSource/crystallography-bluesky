@@ -3,8 +3,7 @@ import time
 import bluesky.plan_stubs as bps
 from bluesky.utils import MsgGenerator
 from daq_config_server.models.i15_1.beamline_parameters import (
-    BeamlineParameters,
-    WaitForBeamParameters,
+    BeamlineParameters as I151BeamlineParameters,
 )
 from dodal.common import inject
 from dodal.common.beamlines.beamline_utils import get_config_client
@@ -14,7 +13,9 @@ from dodal.log import LOGGER
 from crystallography_bluesky.log_utils import notify
 
 beam_health = inject("beam_health")
-filepath = "/dls_sw/i15-1/software/daq_configuration/beamline_parameters.toml"
+BEAMLINE_PARAMETERS_CONFIG_PATH = (
+    "/dls_sw/i15-1/software/daq_configuration/beamline_parameters.toml"
+)
 
 
 def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
@@ -22,12 +23,14 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
     alerted = False
 
     config_client = get_config_client()
-    wait_for_beam_params: WaitForBeamParameters = config_client.get_file_contents(
-        filepath,
-        desired_return_type=BeamlineParameters,
-    ).wait_for_beam_params
-    time_before_alert = wait_for_beam_params.time_before_alert_s
-    wait_after_returning = wait_for_beam_params.wait_after_beam_return_s
+    beamline_params: I151BeamlineParameters = config_client.get_file_contents(
+        BEAMLINE_PARAMETERS_CONFIG_PATH,
+        desired_return_type=I151BeamlineParameters,
+    )
+    time_before_alert: int = beamline_params.wait_for_beam_params.time_before_alert_s
+    wait_after_returning: int = (
+        beamline_params.wait_for_beam_params.wait_after_beam_return_s
+    )
 
     while True:
         healthy: bool = yield from bps.rd(beam_health)
