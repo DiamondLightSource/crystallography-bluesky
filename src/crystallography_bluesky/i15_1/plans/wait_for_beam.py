@@ -43,9 +43,7 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
                 f"Beam restored. Beam was not healthy for {time_diff}s."
                 + f"Waiting {wait_after_returning / 60}mins before continuing.",
             )
-            yield from bps.sleep(
-                wait_after_returning
-            )  # https://github.com/DiamondLightSource/crystallography-bluesky/issues/235
+            yield from bps.sleep(wait_after_returning)
             still_healthy: bool = yield from bps.rd(beam_health)
             if still_healthy:
                 notify(
@@ -61,9 +59,7 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
                     + "Waiting again."
                 )
 
-        if (
-            time_diff >= time_before_alert and not alerted
-        ):  # https://github.com/DiamondLightSource/crystallography-bluesky/issues/235
+        if time_diff >= time_before_alert and not alerted:
             notify(
                 f"Beam has not been healthy for {time_diff} seconds",
                 LOGGER,
