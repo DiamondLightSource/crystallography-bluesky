@@ -1062,7 +1062,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bluesky", specifier = ">=1.16.0" },
-    { name = "daq-config-server", git = "https://github.com/DiamondLightSource/daq-config-server.git?rev=main" },
+    { name = "daq-config-server", specifier = ">=1.6.3" },
     { name = "deepdiff" },
     { name = "dls-dodal", git = "https://github.com/DiamondLightSource/dodal.git?rev=main" },
     { name = "h5py" },
@@ -1104,8 +1104,8 @@ wheels = [
 
 [[package]]
 name = "daq-config-server"
-version = "1.6.3.dev1+g90bf43599"
-source = { git = "https://github.com/DiamondLightSource/daq-config-server.git?rev=main#90bf435998e3abd944b33fae343e97d357ab0f8c" }
+version = "1.6.3"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
     { name = "fastapi" },
@@ -1118,6 +1118,10 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
     { name = "xmltodict" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3b/8d/07e56d46af1f7c8f81f6bbf90eb36f6469b07f2d3856a822327e61e9f369/daq_config_server-1.6.3.tar.gz", hash = "sha256:b300baac4eeed2a7544bd44c10427a59e2c6e66df0eb9cb9fdc4adb77dd0f291", size = 217085, upload-time = "2026-12-14T11:42:21.553Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ea/2b/48744e20df67ea748a7093bdae0de1b92c8b56824e61f83d2c9e99078985/daq_config_server-1.6.3-py3-none-any.whl", hash = "sha256:5b74976ff587df488f7f79f2b26dbd1138ebe270340bd5e652393e4484a38138", size = 39019, upload-time = "2026-12-14T11:42:20.665Z" },
 ]
 
 [[package]]
