@@ -10,12 +10,10 @@ from dodal.common.beamlines.beamline_utils import get_config_client
 from dodal.devices.beamlines.i15_1.beam_health import BeamHealth
 from dodal.log import LOGGER
 
+from crystallography_bluesky.i15_1 import BEAMLINE_PARAMETERS_CONFIG_PATH
 from crystallography_bluesky.log_utils import notify
 
 beam_health = inject("beam_health")
-BEAMLINE_PARAMETERS_CONFIG_PATH = (
-    "/dls_sw/i15-1/software/daq_configuration/beamline_parameters.toml"
-)
 
 
 def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
