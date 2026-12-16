@@ -123,6 +123,9 @@ async def test_prepare_beamline_for_robot_action_moves_devices_to_safe_if_mounte
             )
         )
 
+    for axis in [hexapod.x, hexapod.y, hexapod.z, hexapod.rx, hexapod.ry, hexapod.rz]:
+        get_mock_put(axis.user_setpoint).assert_called_once_with(0.0)
+
     if blower_mounted:
         get_mock_put(blower.motor.user_setpoint).assert_called_once_with(6.0)
     else:
