@@ -7,7 +7,7 @@ from dodal.devices.beamlines.i15_1.cobra import Cobra
 from dodal.devices.beamlines.i15_1.hexapod import Hexapod
 from dodal.devices.beamlines.i15_1.robot import Robot, SpinnerState
 from dodal.devices.interlocks import IntPLCInterlock, PSSInterlock
-from ophyd_async.core import get_mock_put, init_devices, set_mock_value
+from ophyd_async.core import get_mock_put, set_mock_value
 
 from crystallography_bluesky.i15_1.plans import (
     move_hexapod_to_home_position,
@@ -15,29 +15,6 @@ from crystallography_bluesky.i15_1.plans import (
     robot_unload,
 )
 from crystallography_bluesky.i15_1.plans.robot import prepare_beamline_for_robot_action
-
-
-@pytest.fixture
-async def hutch_interlock() -> PSSInterlock:
-    async with init_devices(mock=True):
-        hutch_interlock = PSSInterlock("", "")
-    set_mock_value(hutch_interlock.status, 0)
-    return hutch_interlock
-
-
-@pytest.fixture
-async def gonio_interlock() -> IntPLCInterlock:
-    async with init_devices(mock=True):
-        gonio_interlock = IntPLCInterlock("", "")
-    set_mock_value(gonio_interlock.status, 65535)
-    return gonio_interlock
-
-
-@pytest.fixture
-async def hexapod() -> Hexapod:
-    async with init_devices(mock=True):
-        hexapod = Hexapod("", "")
-    return hexapod
 
 
 async def test_plan_loads_robot(

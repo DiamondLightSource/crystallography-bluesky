@@ -1,5 +1,6 @@
 import json
 from functools import partial
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -19,12 +20,6 @@ from crystallography_bluesky.i15_1.plans.generic_collection import (
     DataCollectionScanType,
     GenericCollectionDevices,
 )
-
-
-@pytest.fixture(autouse=True)
-def always_mock_collection_spec_config_client(
-    mock_collection_spec_config_client: MagicMock,
-): ...
 
 
 @pytest.mark.parametrize(
@@ -132,7 +127,7 @@ def test_blower_collection_collects_at_all_specified_temperatures(
         def _check_temp_being_set(msg: Msg, temp: float) -> bool:
             return (
                 msg.command == "set"
-                and msg.obj.name == "blower-temperature"
+                and msg.obj is blower.temperature
                 and msg.args[0] == temp
             )
 
@@ -141,25 +136,25 @@ def test_blower_collection_collects_at_all_specified_temperatures(
             partial(_check_temp_being_set, temp=temp),
         )
 
-        for tth in [10, 20, 30, 40, 50, 60]:
+        for tth_angle in [10, 20, 30, 40, 50, 60]:
 
-            def _check_tth_being_set(msg: Msg, tth: float) -> bool:
+            def _check_tth_being_set(msg: Msg, tth_angle: float) -> bool:
                 return (
                     msg.command == "set"
-                    and msg.obj.name == "tth"
-                    and msg.args[0] == tth
+                    and msg.obj is common_collection_devices.tth
+                    and msg.args[0] == tth_angle
                 )
 
             msgs = assert_message_and_return_remaining(
                 msgs,
-                predicate=partial(_check_tth_being_set, tth=tth),
+                predicate=partial(_check_tth_being_set, tth_angle=tth_angle),
             )
 
             msgs = assert_message_and_return_remaining(
                 msgs,
                 predicate=lambda msg: (
                     msg.command == "set"
-                    and msg.obj.name == common_collection_devices.zebra.pc.arm.name
+                    and msg.obj == common_collection_devices.zebra.pc.arm
                     and msg.args[0] == ArmDemand.ARM
                 ),
             )
@@ -187,6 +182,7 @@ async def test_blower_collection_adds_expected_info_to_metadata(
     mock_setup: MagicMock,
     common_collection_devices: GenericCollectionDevices,
     blower: Blower,
+    blower_calibration_path: Path,
 ):
     run_engine = RunEngine()
     run_engine(
@@ -199,6 +195,7 @@ async def test_blower_collection_adds_expected_info_to_metadata(
             scan_type=AuxiliaryScanType.EMPTY_CAPILLARY,
             generic_collection_devices=common_collection_devices,
             blower=blower,
+            temperature_calibration_path=str(blower_calibration_path),
         )
     )
     _, kwargs = mock_setup.call_args
@@ -290,5 +287,109 @@ async def test_blower_collection_adds_expected_info_to_metadata(
                     ],
                 },
             ]
-        )
+        ),
+        "blower_calibration": {
+            "real_to_setpoint": {
+                "coefficients": pytest.approx(
+                    (
+                        1.3632771786784056e-06,
+                        -0.00012637763892185146,
+                        1.2595608567266412,
+                        -8.873849368257947,
+                    )
+                )
+            },
+            "rows": [
+                [50.0, 0.62034],
+                [100.0, 16.89903],
+                [150.0, 26.49641],
+                [200.0, 33.91664],
+                [250.0, 47.85712],
+                [300.0, 62.41245],
+                [350.0, 80.13215],
+                [400.0, 96.91991],
+                [450.0, 115.6384],
+                [500.0, 135.89034],
+                [550.0, 155.75917],
+            ],
+            "column_names": ["setpoint", "negative_error"],
+        },
     }
+
+
+def test_by_default_blower_collection_reads_raw_and_calibrated_temperature(
+    common_collection_devices: GenericCollectionDevices,
+    blower: Blower,
+):
+    """Test that temperatures read at each tth."""
+    temperatures = [25.0, 50.0, 75.0]
+
+    run_engine = RunEngineSimulator()
+    msgs = run_engine.simulate_plan(
+        blower_collection(
+            time_per_collection=1.0,
+            exposure_time_per_frame=0.01,
+            temperatures_celsius=temperatures,
+            ramp_rate_c_per_min=60,
+            settle_time=0.1,
+            scan_type=DataCollectionScanType.DATA_COLLECTION,
+            generic_collection_devices=common_collection_devices,
+            blower=blower,
+        )
+    )
+    frames = int(1.0 / 0.01)
+    for _ in temperatures:
+        for _ in range(frames):
+            msgs = assert_message_and_return_remaining(
+                msgs,
+                predicate=lambda msg: (
+                    msg.command == "read" and msg.obj == blower.temperature
+                ),
+            )
+            msgs = assert_message_and_return_remaining(
+                msgs,
+                predicate=lambda msg: (
+                    msg.command == "read" and msg.obj == blower.raw_temperature
+                ),
+            )
+
+
+def test_blower_collection_prepares_stages_and_unstages_blower(
+    common_collection_devices: GenericCollectionDevices,
+    blower: Blower,
+    blower_calibration_path: Path,
+):
+    """Test that temperatures read at each tth."""
+    temperatures = [25.0, 50.0, 75.0]
+
+    run_engine = RunEngineSimulator()
+    msgs = run_engine.simulate_plan(
+        blower_collection(
+            time_per_collection=1.0,
+            exposure_time_per_frame=0.01,
+            temperatures_celsius=temperatures,
+            ramp_rate_c_per_min=60,
+            settle_time=0.1,
+            scan_type=DataCollectionScanType.DATA_COLLECTION,
+            generic_collection_devices=common_collection_devices,
+            blower=blower,
+            temperature_calibration_path=str(blower_calibration_path),
+        )
+    )
+
+    msgs = assert_message_and_return_remaining(
+        msgs,
+        predicate=lambda msg: (
+            msg.command == "prepare"
+            and msg.obj == blower
+            and msg.args == (blower_calibration_path,)
+        ),
+    )
+    msgs = assert_message_and_return_remaining(
+        msgs,
+        predicate=lambda msg: msg.command == "stage" and msg.obj == blower,
+    )
+    msgs = assert_message_and_return_remaining(
+        msgs,
+        predicate=lambda msg: msg.command == "unstage" and msg.obj == blower,
+    )
