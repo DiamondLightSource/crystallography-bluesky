@@ -5,9 +5,6 @@
 		},
 		{
 			"path": "../../dodal"
-		},
-		{
-			"path": "../../daq-config-server"
 		}
 	],
 	"settings": {}
