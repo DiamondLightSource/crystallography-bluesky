@@ -48,7 +48,7 @@ def _collection(
             generic_collection_devices.fast_attenuator,
             collection.collection_specification,
             time_between_frames,
-            [blower.temperature],
+            [blower.temperature, generic_collection_devices.synchrotron],
         )
 
 

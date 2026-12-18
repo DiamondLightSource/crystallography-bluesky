@@ -164,6 +164,21 @@ def test_blower_collection_collects_at_all_specified_temperatures(
                 ),
             )
 
+            msgs = assert_message_and_return_remaining(
+                msgs,
+                predicate=lambda msg: (
+                    msg.command == "read" and msg.obj == blower.temperature
+                ),
+            )
+
+            msgs = assert_message_and_return_remaining(
+                msgs,
+                predicate=lambda msg: (
+                    msg.command == "read"
+                    and msg.obj == common_collection_devices.synchrotron
+                ),
+            )
+
 
 @patch(
     "crystallography_bluesky.i15_1.plans.blower_collection.setup_and_teardown_collection"
