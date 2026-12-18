@@ -1062,7 +1062,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bluesky", specifier = ">=1.16.0" },
-    { name = "daq-config-server", specifier = ">=1.5.3" },
+    { name = "daq-config-server", specifier = ">=1.6.3" },
     { name = "deepdiff" },
     { name = "dls-dodal", git = "https://github.com/DiamondLightSource/dodal.git?rev=main" },
     { name = "h5py" },
@@ -1070,7 +1070,7 @@ requires-dist = [
     { name = "ispyb" },
     { name = "matplotlib" },
     { name = "numpy", specifier = ">=2.2.6" },
-    { name = "ophyd-async", extras = ["ca", "pva"], git = "https://github.com/bluesky/ophyd-async.git?rev=xtal_bluesky_221_hv_reset_plan" },
+    { name = "ophyd-async", extras = ["ca", "pva"], specifier = ">=0.23.0" },
     { name = "pandas" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyepics" },
@@ -1104,7 +1104,7 @@ wheels = [
 
 [[package]]
 name = "daq-config-server"
-version = "1.5.10"
+version = "1.6.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -1119,9 +1119,9 @@ dependencies = [
     { name = "uvicorn" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/8e/856bb659eff97d53a864608a2b7235a66174dd1e8b0ad0aa41f4cb9cd10c/daq_config_server-1.5.10.tar.gz", hash = "sha256:83c12693600d8b1d88ef04490c942944a957cec8292dab25f14ddbd416f09d50", size = 217264, upload-time = "2026-10-13T14:42:41.19Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/8d/07e56d46af1f7c8f81f6bbf90eb36f6469b07f2d3856a822327e61e9f369/daq_config_server-1.6.3.tar.gz", hash = "sha256:b300baac4eeed2a7544bd44c10427a59e2c6e66df0eb9cb9fdc4adb77dd0f291", size = 217085, upload-time = "2026-12-14T11:42:21.553Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/93/14dccf4a125fc4ffc7b3f5abac4290e801fba190e18455a305020dd111aa/daq_config_server-1.5.10-py3-none-any.whl", hash = "sha256:c6c45284367516d824b6a2c2323c71489bbd7558b3754788dfae2fa33ed81df6", size = 38489, upload-time = "2026-10-13T14:42:40.033Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/2b/48744e20df67ea748a7093bdae0de1b92c8b56824e61f83d2c9e99078985/daq_config_server-1.6.3-py3-none-any.whl", hash = "sha256:5b74976ff587df488f7f79f2b26dbd1138ebe270340bd5e652393e4484a38138", size = 39019, upload-time = "2026-12-14T11:42:20.665Z" },
 ]
 
 [[package]]
@@ -2724,8 +2724,8 @@ wheels = [
 
 [[package]]
 name = "ophyd-async"
-version = "0.21.6.dev4+g60e8eb002"
-source = { git = "https://github.com/bluesky/ophyd-async.git?rev=xtal_bluesky_221_hv_reset_plan#60e8eb00241009dfb152fd7fcae00cd192a58670" }
+version = "0.23.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bluesky" },
     { name = "colorlog" },
@@ -2737,9 +2737,13 @@ dependencies = [
     { name = "pyyaml" },
     { name = "scanspec" },
     { name = "stamina" },
+    { name = "typing-extensions" },
     { name = "velocity-profile" },
 ]
-
+sdist = { url = "https://files.pythonhosted.org/packages/a3/27/da6e7a827d5ada42d889a73fcf57cc65f87d9035062fa9f5437b5ffaf28c/ophyd_async-0.23.0.tar.gz", hash = "sha256:bf735d44d8a1e7db3e1d5a845270255b79e30f262ae1585311a054f754474881", size = 812942, upload-time = "2026-12-11T17:24:37.015Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2b/2c/96c5546c2c49210b2bd057b177c4910139117256729bfab1e4685d13fb05/ophyd_async-0.23.0-py3-none-any.whl", hash = "sha256:584097e71e13da28313fb41f1f3bbf0562ff5555c8c1c250fbc7faa104ec11bf", size = 287313, upload-time = "2026-12-11T17:24:35.95Z" },
+]
 
 [package.optional-dependencies]
 ca = [

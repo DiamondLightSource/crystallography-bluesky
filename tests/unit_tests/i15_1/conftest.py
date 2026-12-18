@@ -7,9 +7,18 @@ import pytest
 from bluesky import RunEngine
 from daq_config_server.client import ConfigClient
 from daq_config_server.models.i15_1 import TemperatureControllerParams
+from daq_config_server.models.i15_1.beamline_parameters import (
+    BeamlineParameters as I151BeamlineParameters,
+)
+from daq_config_server.models.i15_1.beamline_parameters import WaitForBeamParameters
 from daq_config_server.models.i15_1.collection_specification import (
     CollectionSpecification,
     SpecificationPerPosition,
+)
+from daq_config_server.testing import MockServerResponse
+from dodal.common.beamlines.beamline_utils import (
+    clear_config_client,
+    set_config_client,
 )
 from dodal.devices.beamlines.i15_1.attenuators import FastAttenuator, SlowAttenuator
 from dodal.devices.beamlines.i15_1.beam_health import BeamHealth
@@ -29,6 +38,9 @@ from ophyd_async.fastcs.eiger import EigerDetector
 
 from crystallography_bluesky.i15_1.plans.generic_collection import (
     GenericCollectionDevices,
+)
+from crystallography_bluesky.i15_1.plans.wait_for_beam import (
+    BEAMLINE_PARAMETERS_CONFIG_PATH,
 )
 
 
@@ -284,3 +296,28 @@ def blueapi_run_engine():
     run_engine.md["data_session_directory"] = "/dls/i15-1/data/2026/cm44163-3"
     run_engine.md["scan_file"] = "i15-1-95557"
     return run_engine
+
+
+@pytest.fixture
+def beamline_params() -> I151BeamlineParameters:
+    return I151BeamlineParameters(
+        wait_for_beam_params=WaitForBeamParameters(
+            time_before_alert_s=60,
+            wait_after_beam_return_s=300,
+        ),
+    )
+
+
+@pytest.fixture
+def mock_config(beamline_params: I151BeamlineParameters):
+    return {
+        BEAMLINE_PARAMETERS_CONFIG_PATH: beamline_params,
+    }
+
+
+@pytest.fixture(autouse=True)
+def mock_config_client(mock_config: dict[str, Any]):
+    config_client = ConfigClient(server_response=MockServerResponse(mock_config))
+    set_config_client(config_client)
+    yield config_client
+    clear_config_client()
