@@ -27,7 +27,7 @@ dependencies = [
     "scanspec",
     "deepdiff",
     "heliotrapi >= v0.4.1",
-    "ophyd-async[ca,pva] @ git+https://github.com/bluesky/ophyd-async.git@xtal_bluesky_221_hv_reset_plan",
+    "ophyd-async[ca,pva] >= v0.23.0",
     "bluesky >= 1.16.0",
     "daq-config-server >= 1.5.3",
     "dls-dodal @ git+https://github.com/DiamondLightSource/dodal.git@main",
