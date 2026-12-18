@@ -35,13 +35,13 @@ def wait_for_beam(beam_health: BeamHealth = beam_health) -> MsgGenerator[None]:
     while True:
         healthy: bool = yield from bps.rd(beam_health)
         current_time = time.monotonic()
-        time_diff = current_time - t_start
+        time_diff = round(current_time - t_start)
         if healthy:
             if not alerted:
                 break
             LOGGER.warning(
                 f"Beam restored. Beam was not healthy for {time_diff}s."
-                + f"Waiting {wait_after_returning / 60}mins before continuing.",
+                + f"Waiting {wait_after_returning}s before continuing.",
             )
             yield from bps.sleep(wait_after_returning)
             still_healthy: bool = yield from bps.rd(beam_health)

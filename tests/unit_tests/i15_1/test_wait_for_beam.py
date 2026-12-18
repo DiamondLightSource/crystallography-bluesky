@@ -144,7 +144,7 @@ def test_wait_for_beam_if_after_wait_beam_not_healthy_wait_until_beam_healthy_to
         ) as mock_sleep,
         patch(
             "crystallography_bluesky.i15_1.plans.wait_for_beam.time.monotonic",
-            side_effect=[0, 60, 70, 80, 90],
+            side_effect=[0, 60.34324, 70.150806, 80.214234, 90.21424],
         ) as mock_time,
     ):
         run_engine.simulate_plan(wait_for_beam(beam_health))
