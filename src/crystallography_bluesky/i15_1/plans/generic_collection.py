@@ -143,6 +143,15 @@ def setup_and_teardown_collection(
         metadata["sample_info"] = metadata["sample"]
         del metadata["sample"]
 
+    if "auxiliary_scans" in metadata.keys():
+        for aux_scan in metadata["auxiliary_scans"].values():
+            if "requires" in aux_scan.keys():
+                LOGGER.info(
+                    "Deleting 'requires' field from auxiliary scan in metadata as the"
+                    + " nexus writer cannot handle lists"
+                )
+                del aux_scan["requires"]
+
     baseline_devices = baseline_devices or []
     LOGGER.info(f"Baseline devices: {baseline_devices}")
 
