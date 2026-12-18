@@ -155,3 +155,4 @@ def test_wait_for_beam_if_after_wait_beam_not_healthy_wait_until_beam_healthy_to
     assert mock_sleep.call_count == 4
     assert mock_rd.call_count == 5
     assert "Waited 300s, beam is no longer healthy. Waiting again." in caplog.text
+    assert "Beam has not been healthy for 70 seconds" in caplog.text
