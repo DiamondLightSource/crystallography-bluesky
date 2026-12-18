@@ -29,7 +29,7 @@ dependencies = [
     "heliotrapi >= v0.4.1",
     "ophyd-async[ca,pva] >= 0.22.0",
     "bluesky >= 1.16.0",
-    "daq-config-server >= 1.6.3",
+    "daq-config-server @ git+https://github.com/DiamondLightSource/daq-config-server@xtal_bluesky_222_blower_on_off",
     "dls-dodal @ git+https://github.com/DiamondLightSource/dodal.git@main",
 ]
 

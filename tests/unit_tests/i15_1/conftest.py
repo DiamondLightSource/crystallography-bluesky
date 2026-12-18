@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from typing import Any, Literal
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from bluesky import RunEngine
@@ -37,7 +37,11 @@ from ophyd_async.epics.motor import Motor
 from ophyd_async.fastcs.eiger import EigerDetector
 
 from crystallography_bluesky.i15_1.plans.generic_collection import (
+    GEOMETRY_CALIBRATION_FILEPATH,
     GenericCollectionDevices,
+)
+from crystallography_bluesky.i15_1.plans.single_temperature_collection import (
+    BASE_COLLECTION_SPEC_FILEPATH,
 )
 from crystallography_bluesky.i15_1.plans.wait_for_beam import (
     BEAMLINE_PARAMETERS_CONFIG_PATH,
@@ -241,28 +245,19 @@ def positions_to_spec():
 
 
 @pytest.fixture
-def mock_collection_spec_config_client(
+def collection_spec(
     positions_to_spec: dict[int, tuple[float, float, Literal["IN", "OUT"]]],
 ):
-    mock_client = MagicMock()
-    mock_client.get_file_contents = MagicMock(
-        return_value=CollectionSpecification(
-            tth_angle_to_specification={
-                pos: SpecificationPerPosition(
-                    exposure_time=spec[0],
-                    slow_attenuator_transmission=spec[1],
-                    fast_attenuator_position=spec[2],
-                )
-                for pos, spec in positions_to_spec.items()
-            }
-        )
+    return CollectionSpecification(
+        tth_angle_to_specification={
+            pos: SpecificationPerPosition(
+                exposure_time=spec[0],
+                slow_attenuator_transmission=spec[1],
+                fast_attenuator_position=spec[2],
+            )
+            for pos, spec in positions_to_spec.items()
+        }
     )
-
-    with patch(
-        "crystallography_bluesky.i15_1.plans.single_temperature_collection.get_config_client",
-        return_value=mock_client,
-    ):
-        yield mock_client
 
 
 @pytest.fixture
@@ -278,17 +273,6 @@ def geometry_calibration() -> str:
     )
 
 
-@pytest.fixture(autouse=True)
-def mock_geometry_calibration_config_client(geometry_calibration: dict[str, Any]):
-    mock_client = MagicMock()
-    mock_client.get_file_contents = MagicMock(return_value=geometry_calibration)
-    with patch(
-        "crystallography_bluesky.i15_1.plans.generic_collection.get_config_client",
-        return_value=mock_client,
-    ):
-        yield mock_client
-
-
 @pytest.fixture
 def blueapi_run_engine():
     # This adds the info the blueapi will add in prod
@@ -301,6 +285,8 @@ def blueapi_run_engine():
 @pytest.fixture
 def beamline_params() -> I151BeamlineParameters:
     return I151BeamlineParameters(
+        blower_mounted=True,
+        cobra_mounted=False,
         wait_for_beam_params=WaitForBeamParameters(
             time_before_alert_s=60,
             wait_after_beam_return_s=300,
@@ -309,15 +295,26 @@ def beamline_params() -> I151BeamlineParameters:
 
 
 @pytest.fixture
-def mock_config(beamline_params: I151BeamlineParameters):
+def mock_config(
+    beamline_params: I151BeamlineParameters,
+    geometry_calibration: str,
+    collection_spec: CollectionSpecification,
+):
     return {
         BEAMLINE_PARAMETERS_CONFIG_PATH: beamline_params,
+        GEOMETRY_CALIBRATION_FILEPATH: geometry_calibration,
+        f"{BASE_COLLECTION_SPEC_FILEPATH}.txt": collection_spec,
+        f"{BASE_COLLECTION_SPEC_FILEPATH}_25_q_max.txt": collection_spec,
+        f"{BASE_COLLECTION_SPEC_FILEPATH}_30_q_max.txt": collection_spec,
+        f"{BASE_COLLECTION_SPEC_FILEPATH}_35_q_max.txt": collection_spec,
+        f"{BASE_COLLECTION_SPEC_FILEPATH}_40_q_max.txt": collection_spec,
     }
 
 
 @pytest.fixture(autouse=True)
 def mock_config_client(mock_config: dict[str, Any]):
     config_client = ConfigClient(server_response=MockServerResponse(mock_config))
+    config_client.get_file_contents = MagicMock(wraps=config_client.get_file_contents)
     set_config_client(config_client)
     yield config_client
     clear_config_client()

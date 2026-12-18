@@ -1,13 +1,16 @@
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
 from bluesky.run_engine import RunEngine
+from daq_config_server.models.i15_1.beamline_parameters import BeamlineParameters
 from dodal.devices.beamlines.i15_1.blower import Blower
 from dodal.devices.beamlines.i15_1.cobra import Cobra
 from dodal.devices.beamlines.i15_1.hexapod import Hexapod
 from dodal.devices.beamlines.i15_1.robot import Robot, SpinnerState
 from dodal.devices.interlocks import IntPLCInterlock, PSSInterlock
 from ophyd_async.core import get_mock_put, init_devices, set_mock_value
+from pytest import LogCaptureFixture
 
 from crystallography_bluesky.i15_1.plans import (
     move_hexapod_to_home_position,
@@ -93,22 +96,53 @@ async def test_load_robot_plan_starts_spinner(
     assert await robot.spinner.get_value() == SpinnerState.ON
 
 
-async def test_prepare_beamline_for_robot_action_moves_sample_env_into_safe_position(
+@pytest.mark.parametrize(
+    "blower_mounted, cobra_mounted",
+    [(True, True), (True, False), (False, True), (False, False)],
+)
+async def test_prepare_beamline_for_robot_action_moves_devices_to_safe_if_mounted(
+    blower_mounted: bool,
+    cobra_mounted: bool,
     blower: Blower,
     cobra: Cobra,
     hutch_interlock: PSSInterlock,
     gonio_interlock: IntPLCInterlock,
     hexapod: Hexapod,
+    beamline_params: BeamlineParameters,
+    caplog: LogCaptureFixture,
 ):
+    beamline_params.blower_mounted = blower_mounted
+    beamline_params.cobra_mounted = cobra_mounted
+
     run_engine = RunEngine()
-    run_engine(
-        prepare_beamline_for_robot_action(
-            blower, cobra, hutch_interlock, gonio_interlock, hexapod
+
+    with caplog.at_level(logging.WARNING):
+        run_engine(
+            prepare_beamline_for_robot_action(
+                blower, cobra, hutch_interlock, gonio_interlock, hexapod
+            )
         )
-    )
-    get_mock_put(blower.motor.user_setpoint).assert_called_once_with(6.0)
-    # Cobra currently is not mounted on the beamline
-    # get_mock_put(cobra.motor.user_setpoint).assert_called_once_with(5.0)
+
+    for axis in [hexapod.x, hexapod.y, hexapod.z, hexapod.rx, hexapod.ry, hexapod.rz]:
+        get_mock_put(axis.user_setpoint).assert_called_once_with(0.0)
+
+    if blower_mounted:
+        get_mock_put(blower.motor.user_setpoint).assert_called_once_with(6.0)
+    else:
+        get_mock_put(blower.motor.user_setpoint).assert_not_called()
+        assert (
+            "Skipping blower move as not mounted according to beamline parameters"
+            in caplog.text
+        )
+
+    if cobra_mounted:
+        get_mock_put(cobra.motor.user_setpoint).assert_called_once_with(5.0)
+    else:
+        get_mock_put(cobra.motor.user_setpoint).assert_not_called()
+        assert (
+            "Skipping cobra move as not mounted according to beamline parameters"
+            in caplog.text
+        )
 
 
 @pytest.mark.parametrize(

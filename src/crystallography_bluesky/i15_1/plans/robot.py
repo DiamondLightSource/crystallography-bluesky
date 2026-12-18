@@ -2,7 +2,9 @@ from collections.abc import Hashable
 
 from bluesky import plan_stubs as bps
 from bluesky.utils import MsgGenerator
+from daq_config_server.models.i15_1.beamline_parameters import BeamlineParameters
 from dodal.common import inject
+from dodal.common.beamlines.beamline_utils import get_config_client
 from dodal.devices.beamlines.i15_1.blower import Blower
 from dodal.devices.beamlines.i15_1.cobra import Cobra
 from dodal.devices.beamlines.i15_1.hexapod import Hexapod
@@ -17,6 +19,8 @@ from dodal.devices.beamlines.i15_1.safe_or_beam_positioner import (
 )
 from dodal.devices.interlocks import IntPLCInterlock, PSSInterlock
 from dodal.log import LOGGER
+
+from crystallography_bluesky.i15_1 import BEAMLINE_PARAMETERS_CONFIG_PATH
 
 robot = inject("robot")
 hutch_interlock = inject("hutch_interlock")
@@ -36,6 +40,11 @@ def prepare_beamline_for_robot_action(
     gonio_interlock: IntPLCInterlock = gonio_interlock,
     hexapod: Hexapod = hexapod,
 ) -> MsgGenerator[None]:
+    config_client = get_config_client()
+    beamline_parameters = config_client.get_file_contents(
+        BEAMLINE_PARAMETERS_CONFIG_PATH, desired_return_type=BeamlineParameters
+    )
+
     gonio_status = yield from bps.rd(gonio_interlock.is_safe)
     assert gonio_status is True, "Goniometer interlock status was not safe to operate."
 
@@ -48,11 +57,19 @@ def prepare_beamline_for_robot_action(
 
     yield from move_hexapod_to_home_position(hexapod, group=group)
 
-    yield from bps.abs_set(blower, SafeOrBeamPosition.SAFE, group=group)
-    # Cobra currently is not mounted on the beamline
-    # See https://github.com/DiamondLightSource/crystallography-bluesky/issues/200
-    # yield from bps.abs_set(cobra, SafeOrBeamPosition.SAFE, group=group)
-    LOGGER.warning("Skipping cobra move")
+    if beamline_parameters.blower_mounted:
+        yield from bps.abs_set(blower, SafeOrBeamPosition.SAFE, group=group)
+    else:
+        LOGGER.warning(
+            "Skipping blower move as not mounted according to beamline parameters file"
+        )
+
+    if beamline_parameters.cobra_mounted:
+        yield from bps.abs_set(cobra, SafeOrBeamPosition.SAFE, group=group)
+    else:
+        LOGGER.warning(
+            "Skipping cobra move as not mounted according to beamline parameters file"
+        )
     yield from bps.wait(group)
 
 
