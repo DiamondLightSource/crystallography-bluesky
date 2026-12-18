@@ -1,5 +1,3 @@
-import os
-
 import bluesky.plan_stubs as bps
 import bluesky.plans as bsp
 import numpy as np
@@ -8,11 +6,8 @@ from dodal.common import inject
 from dodal.devices.beamlines.i11.mythen import Mythen3
 from dodal.devices.motors import Motor
 from dodal.log import LOGGER
-from dodal.utils import get_beamline_name
 from ophyd_async.core import DEFAULT_TIMEOUT, TriggerInfo
 from pydantic import NonNegativeFloat, NonNegativeInt, validate_call
-
-BL = get_beamline_name(os.environ.get("BEAMLINE"))
 
 DEFAULT_MYTHEN: Mythen3 = inject("mythen3")
 DEFAULT_AXIS: Motor = inject("diff_stage.delta")
@@ -42,7 +37,7 @@ def mythen_scan(
     duration: NonNegativeFloat | NonNegativeInt = 1.0,
     mythen: Mythen3 = DEFAULT_MYTHEN,
     axis: Motor = DEFAULT_AXIS,
-) -> MsgGenerator:
+) -> MsgGenerator[None]:
     """
     Simple software triggered count plan for the mythen3 on i11
     This will go to the start angle,

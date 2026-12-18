@@ -52,7 +52,7 @@ def temperature_calibration(
     hexapod: Hexapod = hexapod,
     blower: Blower = blower,
     cobra: Cobra = cobra,
-) -> MsgGenerator:
+) -> MsgGenerator[None]:
     config_client = get_config_client()
     standards_puck = config_client.get_file_contents(
         STANDARDS_PUCK_CONFIG_PATH, desired_return_type=StandardsPuck
@@ -82,6 +82,9 @@ def temperature_calibration(
         temperature_calibration_path="",
         generic_collection_devices=generic_collection_devices,
         blower=blower,
-        signals_to_read_per_point=[blower.raw_temperature],
+        signals_to_read_per_point=[
+            blower.raw_temperature,
+            generic_collection_devices.synchrotron,
+        ],
     )
     yield from robot_unload(robot, hutch_interlock, gonio_interlock, hexapod)

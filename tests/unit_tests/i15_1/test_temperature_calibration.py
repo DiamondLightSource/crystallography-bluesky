@@ -81,7 +81,10 @@ def test_temperature_calibration_calls_expected_plans(
         temperature_calibration_path="",
         generic_collection_devices=common_collection_devices,
         blower=blower,
-        signals_to_read_per_point=[blower.raw_temperature],
+        signals_to_read_per_point=[
+            blower.raw_temperature,
+            common_collection_devices.synchrotron,
+        ],
     )
     patch_robot_unload.assert_called_once_with(
         robot, hutch_interlock, gonio_interlock, hexapod

@@ -1,12 +1,15 @@
 import json
 import logging
 import time
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import bluesky.plan_stubs as bps
 import pytest
 from bluesky import RunEngine
+from bluesky.protocols import Reading
 from bluesky.simulators import RunEngineSimulator, assert_message_and_return_remaining
+from bluesky.utils import MsgGenerator
 from daq_config_server.models.i15_1.collection_specification import (
     CollectionSpecification,
 )
@@ -16,6 +19,7 @@ from dodal.devices.beamlines.i15_1.attenuators import (
 )
 from dodal.devices.zebra.zebra import ArmDemand
 from dodal.devices.zebra.zebra_controlled_shutter import OpenClose
+from ophyd_async.core import SignalR
 from pytest import LogCaptureFixture
 
 from crystallography_bluesky.i15_1.plans.generic_collection import (
@@ -23,9 +27,11 @@ from crystallography_bluesky.i15_1.plans.generic_collection import (
     GenericCollectionDevices,
 )
 from crystallography_bluesky.i15_1.plans.single_temperature_collection import (
-    COLLECTION_SPEC_FILEPATH,
+    BASE_COLLECTION_SPEC_FILEPATH,
+    Q_MAX_OPTIONS,
     CollectionSpecPerPosition,
     _calculate_number_of_frames,
+    _get_collection_spec_filepath,
     data_collection,
     inner_collection,
 )
@@ -61,7 +67,7 @@ def test_data_collection_calls_setup_with_expected_arguments(
 ):
     baseline_devices = [common_collection_devices.tth]
 
-    def fake_setup(*_, **__):
+    def fake_setup(*_, **__: dict[str, Any]) -> MsgGenerator[None]:
         yield from bps.null()
 
     mock_setup.side_effect = fake_setup
@@ -95,6 +101,7 @@ def test_data_collection_calls_setup_with_expected_arguments(
             common_collection_devices.xtal,
             common_collection_devices.fast_attenuator,
             common_collection_devices.slow_attenuator,
+            common_collection_devices.hexapod,
         ]
         + baseline_devices
     )
@@ -254,7 +261,9 @@ def test_data_collection_gets_positions_to_fraction_from_config_server(
         )
     )
     mock_config_client.get_file_contents.assert_any_call(
-        COLLECTION_SPEC_FILEPATH, CollectionSpecification, reset_cached_result=True
+        BASE_COLLECTION_SPEC_FILEPATH + ".txt",
+        CollectionSpecification,
+        reset_cached_result=True,
     )
 
 
@@ -328,9 +337,10 @@ async def test_warning_logged_if_signal_reading_falls_behind_hardware_triggering
     common_collection_devices: GenericCollectionDevices, caplog: LogCaptureFixture
 ):
 
-    def fake_read(signal):
-        yield bps.read(signal)
+    def fake_read(signal: SignalR[Any]) -> MsgGenerator[Reading[Any]]:
+        result = yield bps.read(signal)  # type: ignore
         time.sleep(0.001)
+        return result
 
     run_engine = RunEngineSimulator()
     with (
@@ -420,3 +430,34 @@ async def test_if_software_read_faster_than_time_between_frames_then_sleep_calle
     assert not caplog.text
     assert mock_sleep.call_count == 10
     assert mock_sleep.call_args_list == [call(pytest.approx(0.9)) for _ in range(10)]
+
+
+@pytest.mark.parametrize(
+    "q_max, expected_filepath",
+    [
+        (
+            25,
+            "/dls_sw/i15-1/software/daq_configuration/collection_specifications/collection_specification_25_q_max.txt",
+        ),
+        (
+            30,
+            "/dls_sw/i15-1/software/daq_configuration/collection_specifications/collection_specification_30_q_max.txt",
+        ),
+        (
+            35,
+            "/dls_sw/i15-1/software/daq_configuration/collection_specifications/collection_specification_35_q_max.txt",
+        ),
+        (
+            40,
+            "/dls_sw/i15-1/software/daq_configuration/collection_specifications/collection_specification_40_q_max.txt",
+        ),
+        (
+            None,
+            "/dls_sw/i15-1/software/daq_configuration/collection_specifications/collection_specification.txt",
+        ),
+    ],
+)
+def test__get_collection_spec_filepath_returns_expected_filepath(
+    q_max: Q_MAX_OPTIONS | None, expected_filepath: str
+):
+    assert _get_collection_spec_filepath(q_max) == expected_filepath

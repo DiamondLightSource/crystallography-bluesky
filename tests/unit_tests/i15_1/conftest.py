@@ -1,11 +1,16 @@
 import json
 from pathlib import Path
-from typing import Literal
-from unittest.mock import MagicMock, patch
+from typing import Any, Literal
+from unittest.mock import MagicMock
 
 import pytest
 from bluesky import RunEngine
 from daq_config_server.client import ConfigClient
+from daq_config_server.models.i15_1 import TemperatureControllerParams
+from daq_config_server.models.i15_1.beamline_parameters import (
+    BeamlineParameters as I151BeamlineParameters,
+)
+from daq_config_server.models.i15_1.beamline_parameters import WaitForBeamParameters
 from daq_config_server.models.i15_1.collection_specification import (
     CollectionSpecification,
     SpecificationPerPosition,
@@ -15,11 +20,14 @@ from daq_config_server.models.i15_1.temperature_calibration import (
     TemperatureCalibration,
 )
 from daq_config_server.models.i15_1.xpdf_parameters import (
-    TemperatureControllerParams,
     TemperatureControllersConfig,
 )
 from daq_config_server.testing import MockServerResponse, PathToMockDataDict
 from dodal.beamlines.i15_1 import XPDF_PARAMETERS_FILEPATH
+from dodal.common.beamlines.beamline_utils import (
+    clear_config_client,
+    set_config_client,
+)
 from dodal.devices.beamlines.i15_1.attenuators import FastAttenuator, SlowAttenuator
 from dodal.devices.beamlines.i15_1.beam_health import BeamHealth
 from dodal.devices.beamlines.i15_1.blower import Blower
@@ -47,10 +55,13 @@ from crystallography_bluesky.i15_1.plans.generic_collection import (
     GenericCollectionDevices,
 )
 from crystallography_bluesky.i15_1.plans.single_temperature_collection import (
-    COLLECTION_SPEC_FILEPATH,
+    BASE_COLLECTION_SPEC_FILEPATH,
 )
 from crystallography_bluesky.i15_1.plans.temperature_calibration import (
     STANDARDS_PUCK_CONFIG_PATH,
+)
+from crystallography_bluesky.i15_1.plans.wait_for_beam import (
+    BEAMLINE_PARAMETERS_CONFIG_PATH,
 )
 
 
@@ -176,6 +187,7 @@ async def common_collection_devices(
     slow_attenuator: SlowAttenuator,
     fast_attenuator: FastAttenuator,
     synchrotron: Synchrotron,
+    hexapod: Hexapod,
 ) -> GenericCollectionDevices:
     return GenericCollectionDevices(
         eiger,
@@ -188,6 +200,7 @@ async def common_collection_devices(
         fast_attenuator,
         slow_attenuator,
         synchrotron,
+        hexapod,
     )
 
 
@@ -216,6 +229,21 @@ async def blower_calibration_path(
 async def cobra(mock_config_client: ConfigClient) -> Cobra:
     async with init_devices(mock=True):
         cobra = Cobra("", mock_config_client, XPDF_PARAMETERS_FILEPATH)
+
+    def mock_config():
+        return TemperatureControllerParams(
+            beam_position=400.5,
+            safe_position=5.0,
+            settle_time=600,
+            tolerance=5.0,
+            units="K",
+            ramp_units="/h",
+            use_calibration=True,
+            use_fast_cool=True,
+            calibration_file="cobra_calibration_2025-09-11.txt",
+        )
+
+    cobra.get_config = mock_config
     return cobra
 
 
@@ -349,14 +377,36 @@ def geometry_calibration() -> str:
 
 
 @pytest.fixture
+def blueapi_run_engine():
+    # This adds the info the blueapi will add in prod
+    run_engine = RunEngine(call_returns_result=True)
+    run_engine.md["data_session_directory"] = "/dls/i15-1/data/2026/cm44163-3"
+    run_engine.md["scan_file"] = "i15-1-95557"
+    return run_engine
+
+
+@pytest.fixture
+def beamline_params() -> I151BeamlineParameters:
+    return I151BeamlineParameters(
+        blower_mounted=True,
+        cobra_mounted=False,
+        wait_for_beam_params=WaitForBeamParameters(
+            time_before_alert_s=60,
+            wait_after_beam_return_s=300,
+        ),
+    )
+
+
+@pytest.fixture
 def mock_config(
     positions_to_spec: dict[int, tuple[float, float, Literal["IN", "OUT"]]],
     standards_puck: StandardsPuck,
     temperature_controller_params: TemperatureControllersConfig,
     geometry_calibration: str,
+    beamline_params: I151BeamlineParameters,
 ) -> PathToMockDataDict:
     return {
-        COLLECTION_SPEC_FILEPATH: CollectionSpecification(
+        f"{BASE_COLLECTION_SPEC_FILEPATH}.txt": CollectionSpecification(
             tth_angle_to_specification={
                 pos: SpecificationPerPosition(
                     exposure_time=spec[0],
@@ -369,25 +419,14 @@ def mock_config(
         STANDARDS_PUCK_CONFIG_PATH: standards_puck,
         XPDF_PARAMETERS_FILEPATH: temperature_controller_params,
         GEOMETRY_CALIBRATION_FILEPATH: geometry_calibration,
+        BEAMLINE_PARAMETERS_CONFIG_PATH: beamline_params,
     }
 
 
 @pytest.fixture(autouse=True)
-def mock_config_client(mock_config: PathToMockDataDict):
-    client = ConfigClient(server_response=MockServerResponse(mock_config))
-    client.get_file_contents = MagicMock(wraps=client.get_file_contents)
-    with (
-        patch(
-            "crystallography_bluesky.i15_1.plans.single_temperature_collection.get_config_client",
-            return_value=client,
-        ),
-        patch(
-            "crystallography_bluesky.i15_1.plans.temperature_calibration.get_config_client",
-            return_value=client,
-        ),
-        patch(
-            "crystallography_bluesky.i15_1.plans.generic_collection.get_config_client",
-            return_value=client,
-        ),
-    ):
-        yield client
+def mock_config_client(mock_config: dict[str, Any]):
+    config_client = ConfigClient(server_response=MockServerResponse(mock_config))
+    config_client.get_file_contents = MagicMock(wraps=config_client.get_file_contents)
+    set_config_client(config_client)
+    yield config_client
+    clear_config_client()

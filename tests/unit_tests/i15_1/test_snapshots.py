@@ -1,16 +1,22 @@
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 from bluesky.simulators import RunEngineSimulator, assert_message_and_return_remaining
 from dodal.common.visit import DataCollectionIdentifier, StaticVisitPathProvider
 from ophyd_async.core import init_devices
-from ophyd_async.epics.adcore import ADImageMode, ADWriterFactory, ContAcqDetector
+from ophyd_async.epics.adcore import (
+    ADBaseIO,
+    ADImageMode,
+    ADWriterFactory,
+    ContAcqDetector,
+)
 
 from crystallography_bluesky.i15_1.plans.snapshots import take_snapshot
 
 
 @pytest.fixture
-async def camera(tmp_path) -> ContAcqDetector:
+async def camera(tmp_path: Path) -> ContAcqDetector[ADBaseIO]:
     path_provider = StaticVisitPathProvider("i15_1", tmp_path)
     path_provider._filename_provider.collectionId = DataCollectionIdentifier(
         collectionNumber=0
@@ -26,7 +32,7 @@ async def camera(tmp_path) -> ContAcqDetector:
     return camera
 
 
-def test_take_snapshot_plan_makes_expected_calls(camera: ContAcqDetector):
+def test_take_snapshot_plan_makes_expected_calls(camera: ContAcqDetector[ADBaseIO]):
     run_engine = RunEngineSimulator()
 
     msgs = run_engine.simulate_plan(take_snapshot(camera))

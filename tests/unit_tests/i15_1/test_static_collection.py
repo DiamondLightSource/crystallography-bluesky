@@ -79,16 +79,6 @@ def test_static_collection_plan_makes_expected_calls(
             and msg.args[0] == 31  # PC_PULSE
         ),
     )
-
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: (
-            msg.command == "set"
-            and msg.obj.name == "fastcs-eiger-detector-ntrigger"
-            and msg.args[0] == 10
-        ),
-    )
-
     msgs = assert_message_and_return_remaining(
         msgs,
         predicate=lambda msg: msg.command == "stage" and msg.obj.name == "fastcs-eiger",
@@ -126,26 +116,17 @@ def test_static_collection_plan_makes_expected_calls(
     )
     msgs = assert_message_and_return_remaining(
         msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "robot",
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "xtal",
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "tth",
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
         predicate=lambda msg: (
-            msg.command == "read" and msg.obj.name == "fast_attenuator"
-        ),
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: (
-            msg.command == "read" and msg.obj.name == "slow_attenuator"
+            msg.command == "read"
+            and msg.obj is common_collection_devices.robot
+            and msg.args
+            == (
+                common_collection_devices.xtal,
+                common_collection_devices.tth,
+                common_collection_devices.fast_attenuator,
+                common_collection_devices.slow_attenuator,
+                common_collection_devices.hexapod,
+            )
         ),
     )
     msgs = assert_message_and_return_remaining(
@@ -200,15 +181,18 @@ def test_static_collection_plan_makes_expected_calls(
     )
     msgs = assert_message_and_return_remaining(
         msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "robot",
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "xtal",
-    )
-    msgs = assert_message_and_return_remaining(
-        msgs,
-        predicate=lambda msg: msg.command == "read" and msg.obj.name == "tth",
+        predicate=lambda msg: (
+            msg.command == "read"
+            and msg.obj is common_collection_devices.robot
+            and msg.args
+            == (
+                common_collection_devices.xtal,
+                common_collection_devices.tth,
+                common_collection_devices.fast_attenuator,
+                common_collection_devices.slow_attenuator,
+                common_collection_devices.hexapod,
+            )
+        ),
     )
     msgs = assert_message_and_return_remaining(
         msgs,

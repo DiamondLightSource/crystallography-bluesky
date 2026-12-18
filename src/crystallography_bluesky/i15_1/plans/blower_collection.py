@@ -7,13 +7,13 @@ from bluesky import plan_stubs as bps
 from bluesky.utils import MsgGenerator
 from dodal.common import inject
 from dodal.devices.beamlines.i15_1.blower import Blower
+from dodal.devices.beamlines.i15_1.safe_or_beam_positioner import SafeOrBeamPosition
 from dodal.log import LOGGER
-from ophyd_async.core import SignalR, StandardReadable
+from ophyd_async.core import SignalDatatype, SignalR, StandardReadable
 
 from crystallography_bluesky.i15_1.plans.generic_collection import (
-    AuxiliaryScanType,
-    DataCollectionScanType,
     GenericCollectionDevices,
+    ScanType,
     get_default_baseline_devices,
     setup_and_teardown_collection,
 )
@@ -21,6 +21,7 @@ from crystallography_bluesky.i15_1.plans.setup_zebra import (
     setup_zebra_for_hardware_triggering,
 )
 from crystallography_bluesky.i15_1.plans.single_temperature_collection import (
+    Q_MAX_OPTIONS,
     CollectionSpecPerTemp,
     TemperatureCollectionSpecification,
     get_collection_specification,
@@ -36,8 +37,8 @@ def _collection(
     blower: Blower,
     collection_spec: TemperatureCollectionSpecification,
     time_between_frames: float,
-    signals_to_read_per_point: list[StandardReadable | SignalR],
-):
+    signals_to_read_per_point: list[StandardReadable | SignalR[SignalDatatype]],
+) -> MsgGenerator[None]:
     for collection in collection_spec:
         LOGGER.info(f"Moving to temperature {collection.temperature_celsius}")
         yield from bps.mv(blower.temperature, collection.temperature_celsius)
@@ -59,20 +60,22 @@ def blower_collection(
     temperatures_celsius: list[float],
     ramp_rate_c_per_min: float,
     settle_time: float,
-    scan_type: DataCollectionScanType | AuxiliaryScanType,
+    scan_type: ScanType,
     temperature_calibration_path: str = "",
+    q_max: Q_MAX_OPTIONS | None = None,
     generic_collection_devices: GenericCollectionDevices = devices,
     blower: Blower = blower,
     baseline_devices: list[StandardReadable] | None = None,
-    signals_to_read_per_point: list[StandardReadable | SignalR] | None = None,
+    signals_to_read_per_point: list[StandardReadable | SignalR[Any]] | None = None,
     metadata: dict[str, Any] | None = None,
-) -> MsgGenerator:
+) -> MsgGenerator[None]:
 
+    yield from bps.mv(blower, SafeOrBeamPosition.BEAM)
     yield from bps.abs_set(blower.settle_time_s, settle_time)
     yield from bps.abs_set(blower.ramp_rate_c_per_sec, ramp_rate_c_per_min / 60)
 
     single_collection_spec, total_frames = get_collection_specification(
-        time_per_collection, exposure_time_per_frame
+        time_per_collection, exposure_time_per_frame, q_max
     )
     minimum_dead_time = 0.0001  # Minimum value independent of timebase
     trigger_pulse_width = 0.0001  # Assumes zebra is set to seconds timebase
@@ -101,7 +104,11 @@ def blower_collection(
     total_frames *= len(temperatures_celsius)
 
     if signals_to_read_per_point is None:
-        signals_to_read_per_point = [blower.temperature, blower.raw_temperature]
+        signals_to_read_per_point = [
+            blower.temperature,
+            blower.raw_temperature,
+            generic_collection_devices.synchrotron,
+        ]
 
     collection = partial(
         _collection,
